@@ -1,0 +1,623 @@
+import type { Track } from "@/shared/types";
+import { bestEffort, bestEffortAsync } from "@/shared/lib/bestEffort";
+
+import type {
+  CachedArtistRecord,
+  CachedAudioEntry,
+  CachedAudioRecord,
+  CachedLyricsRecord,
+  CachedTrackRecord,
+} from "./linerDbTypes";
+import {
+  DB_NAME,
+  DB_VERSION,
+  rememberLimited,
+  upgradeLinerDb,
+} from "./linerDbSchema";
+export type * from "./linerDbTypes";
+
+const MEM_AUDIO_LIMIT = 3;
+const MEM_TRACK_LIMIT = 500;
+const MEM_LYRICS_LIMIT = 100;
+const MEM_ARTIST_LIMIT = 100;
+
+class LinerDb {
+  private dbPromise: Promise<IDBDatabase> | null = null;
+  private isSupported = typeof indexedDB !== "undefined";
+
+  private memTracks = new Map<string, CachedTrackRecord>();
+  private memAudio = new Map<string, CachedAudioRecord>();
+  private memLyrics = new Map<string, CachedLyricsRecord>();
+  private memArtists = new Map<string, CachedArtistRecord>();
+
+  private handleDbError() {
+    this.dbPromise = null;
+  }
+
+  private open(): Promise<IDBDatabase> {
+    if (!this.isSupported) {
+      return Promise.reject(new Error("IndexedDB is not available"));
+    }
+
+    if (this.dbPromise) return this.dbPromise;
+
+    this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (err) {
+        this.dbPromise = null;
+        reject(err);
+        return;
+      }
+
+      request.onupgradeneeded = (event) =>
+        upgradeLinerDb(request, event.oldVersion);
+
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onclose = () => {
+          this.dbPromise = null;
+        };
+        db.onversionchange = () => {
+          bestEffort(() => db.close());
+          this.dbPromise = null;
+        };
+        db.onerror = () => {
+          this.dbPromise = null;
+        };
+        resolve(db);
+      };
+
+      request.onerror = () => {
+        this.dbPromise = null;
+        reject(request.error);
+      };
+
+      request.onblocked = () => {
+        this.dbPromise = null;
+      };
+    });
+
+    return this.dbPromise;
+  }
+
+  private async runTransaction<T>(
+    storeName: "tracks" | "audio" | "lyrics" | "artists",
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => Promise<T>,
+  ): Promise<T | null> {
+    if (!this.isSupported) return null;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const db = await this.open();
+        return await new Promise<T>((resolve, reject) => {
+          try {
+            const tx = db.transaction(storeName, mode);
+            const store = tx.objectStore(storeName);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(new Error("tx aborted"));
+            operation(store).then(resolve, reject);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      } catch {
+        this.handleDbError();
+        if (attempt === 0) {
+          continue;
+        }
+      }
+    }
+    return null;
+  }
+
+  async getTrack(id: string): Promise<CachedTrackRecord | null> {
+    const mem = this.memTracks.get(id);
+    if (mem) return mem;
+
+    const result = await this.runTransaction("tracks", "readonly", (store) => {
+      return new Promise<CachedTrackRecord | null>((resolve) => {
+        const req = store.get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    });
+
+    if (result) {
+      rememberLimited(this.memTracks, id, result, MEM_TRACK_LIMIT);
+      return result;
+    }
+    return this.memTracks.get(id) || null;
+  }
+
+  async putTrack(track: Track): Promise<void> {
+    const record: CachedTrackRecord = {
+      id: track.id,
+      title: track.title,
+      artists: track.artists,
+      artistId: track.artistId,
+      artistList: track.artistList?.map(({ id, name }) => ({ id, name })),
+      albumTitle: track.album?.title,
+      albumId: track.album?.id,
+      coverUrl: track.coverUrl,
+      durationMs: track.durationMs,
+      savedAt: Date.now(),
+    };
+    rememberLimited(this.memTracks, track.id, record, MEM_TRACK_LIMIT);
+
+    await this.runTransaction("tracks", "readwrite", (store) => {
+      return new Promise<void>((resolve, reject) => {
+        const req = store.put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
+  }
+
+  async getTotalTrackBytes(): Promise<number> {
+    const result = await this.runTransaction("tracks", "readonly", (store) => {
+      return new Promise<number>((resolve) => {
+        let total = 0;
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            const val = cursor.value as CachedTrackRecord;
+            total += JSON.stringify(val || {}).length * 2;
+            cursor.continue();
+          } else {
+            resolve(total);
+          }
+        };
+        req.onerror = () => resolve(0);
+      });
+    });
+
+    if (result !== null && result !== undefined) {
+      return result;
+    }
+
+    let total = 0;
+    for (const item of this.memTracks.values()) {
+      total += JSON.stringify(item || {}).length * 2;
+    }
+    return total;
+  }
+
+  private rememberAudio(trackId: string, record: CachedAudioRecord): void {
+    rememberLimited(this.memAudio, trackId, record, MEM_AUDIO_LIMIT);
+  }
+
+  async getAudio(trackId: string): Promise<CachedAudioRecord | null> {
+    const mem = this.memAudio.get(trackId);
+    if (mem) {
+      this.rememberAudio(trackId, mem);
+      return mem;
+    }
+
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<CachedAudioRecord | null>((resolve) => {
+        const req = store.get(trackId);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    });
+
+    if (result) {
+      this.rememberAudio(trackId, result);
+      return result;
+    }
+    return this.memAudio.get(trackId) || null;
+  }
+
+  async putAudio(
+    trackId: string,
+    blob: Blob,
+    mimeType: string,
+    lastPlayedAt?: number,
+  ): Promise<void> {
+    const existing = this.memAudio.get(trackId);
+    const now = Date.now();
+    const record: CachedAudioRecord = {
+      trackId,
+      blob,
+      mimeType,
+      byteSize: blob.size,
+      savedAt: existing?.savedAt ?? now,
+      lastPlayedAt: lastPlayedAt ?? now,
+    };
+    this.rememberAudio(trackId, record);
+
+    await this.runTransaction("audio", "readwrite", (store) => {
+      return new Promise<void>((resolve, reject) => {
+        const req = store.put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
+  }
+
+  async touchAudio(trackId: string): Promise<void> {
+    const record = await this.getAudio(trackId);
+    if (!record) return;
+    record.lastPlayedAt = Date.now();
+    this.rememberAudio(trackId, record);
+
+    await this.runTransaction("audio", "readwrite", (store) => {
+      return new Promise<void>((resolve) => {
+        const req = store.put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      });
+    });
+  }
+
+  async getOldestAudioRecords(): Promise<CachedAudioRecord[]> {
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<CachedAudioRecord[]>((resolve) => {
+        const records: CachedAudioRecord[] = [];
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            records.push(cursor.value as CachedAudioRecord);
+            cursor.continue();
+          } else {
+            records.sort(
+              (a, b) =>
+                (a.lastPlayedAt ?? a.savedAt) - (b.lastPlayedAt ?? b.savedAt),
+            );
+            resolve(records);
+          }
+        };
+        req.onerror = () => resolve([]);
+      });
+    });
+
+    if (result && result.length > 0) {
+      return result;
+    }
+
+    const memList = Array.from(this.memAudio.values());
+    memList.sort(
+      (a, b) => (a.lastPlayedAt ?? a.savedAt) - (b.lastPlayedAt ?? b.savedAt),
+    );
+    return memList;
+  }
+
+  async listAudioEntries(): Promise<CachedAudioEntry[]> {
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<CachedAudioEntry[]>((resolve) => {
+        const entries: CachedAudioEntry[] = [];
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            const record = cursor.value as CachedAudioRecord;
+            entries.push({
+              trackId: record.trackId,
+              byteSize: record.byteSize,
+              savedAt: record.savedAt,
+              lastPlayedAt: record.lastPlayedAt,
+            });
+            cursor.continue();
+          } else {
+            resolve(entries);
+          }
+        };
+        req.onerror = () => resolve([]);
+      });
+    });
+
+    return result ?? [];
+  }
+
+  async hasAudio(trackId: string): Promise<boolean> {
+    if (this.memAudio.has(trackId)) return true;
+
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<boolean>((resolve) => {
+        const req = store.count(IDBKeyRange.only(trackId));
+        req.onsuccess = () => resolve(req.result > 0);
+        req.onerror = () => resolve(false);
+      });
+    });
+
+    return result ?? this.memAudio.has(trackId);
+  }
+
+  async deleteAudio(trackId: string): Promise<void> {
+    this.memAudio.delete(trackId);
+
+    await this.runTransaction("audio", "readwrite", (store) => {
+      return new Promise<void>((resolve) => {
+        const req = store.delete(trackId);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      });
+    });
+  }
+
+  async listAudioIds(): Promise<string[]> {
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<string[]>((resolve) => {
+        const req = store.getAllKeys();
+        req.onsuccess = () => resolve(req.result.map((key) => String(key)));
+        req.onerror = () => resolve([]);
+      });
+    });
+
+    return result ?? Array.from(this.memAudio.keys());
+  }
+
+  async deleteLyrics(trackId: string): Promise<void> {
+    this.memLyrics.delete(trackId);
+
+    await this.runTransaction("lyrics", "readwrite", (store) => {
+      return new Promise<void>((resolve) => {
+        const req = store.delete(trackId);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      });
+    });
+  }
+
+  async getTotalAudioBytes(): Promise<number> {
+    const result = await this.runTransaction("audio", "readonly", (store) => {
+      return new Promise<number>((resolve) => {
+        let total = 0;
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            const val = cursor.value as CachedAudioRecord;
+            total += val.byteSize || val.blob?.size || 0;
+            cursor.continue();
+          } else {
+            resolve(total);
+          }
+        };
+        req.onerror = () => resolve(0);
+      });
+    });
+
+    if (result !== null && result !== undefined) {
+      return result;
+    }
+
+    let total = 0;
+    for (const item of this.memAudio.values()) {
+      total += item.byteSize || 0;
+    }
+    return total;
+  }
+
+  async getLyrics(trackId: string): Promise<CachedLyricsRecord | null> {
+    const mem = this.memLyrics.get(trackId);
+    if (mem) return mem;
+
+    const result = await this.runTransaction("lyrics", "readonly", (store) => {
+      return new Promise<CachedLyricsRecord | null>((resolve) => {
+        const req = store.get(trackId);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    });
+
+    if (result) {
+      if (!result.providers) {
+        result.providers = {};
+        if (result.candidate) {
+          result.providers[result.candidate.provider.toLowerCase().trim()] =
+            result.candidate;
+        }
+        if (result.availableProviders) {
+          for (const opt of result.availableProviders) {
+            if (opt.candidate) {
+              result.providers[opt.provider.toLowerCase().trim()] =
+                opt.candidate;
+            }
+          }
+        }
+      }
+      rememberLimited(this.memLyrics, trackId, result, MEM_LYRICS_LIMIT);
+      return result;
+    }
+    return this.memLyrics.get(trackId) || null;
+  }
+
+  async putLyrics(record: CachedLyricsRecord): Promise<void> {
+    rememberLimited(this.memLyrics, record.trackId, record, MEM_LYRICS_LIMIT);
+
+    await this.runTransaction("lyrics", "readwrite", (store) => {
+      return new Promise<void>((resolve, reject) => {
+        const req = store.put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
+  }
+
+  async updateLyricsChecked(trackId: string): Promise<void> {
+    const existing = await this.getLyrics(trackId);
+    if (!existing) return;
+    existing.lastCheckedAt = Date.now();
+    delete existing.stale;
+    await this.putLyrics(existing);
+  }
+
+  async markLyricsStale(trackIds: string[]): Promise<void> {
+    for (const trackId of trackIds) {
+      const existing = await this.getLyrics(trackId);
+      if (!existing || existing.stale) continue;
+      await this.putLyrics({ ...existing, stale: true, lastCheckedAt: 1 });
+    }
+  }
+
+  async markAllLyricsStale(): Promise<void> {
+    const keys = await this.runTransaction("lyrics", "readonly", (store) => {
+      return new Promise<string[]>((resolve) => {
+        const req = store.getAllKeys();
+        req.onsuccess = () => resolve(req.result.map(String));
+        req.onerror = () => resolve([]);
+      });
+    });
+    await this.markLyricsStale(keys ?? Array.from(this.memLyrics.keys()));
+  }
+
+  async getTotalLyricsBytes(): Promise<number> {
+    const result = await this.runTransaction("lyrics", "readonly", (store) => {
+      return new Promise<number>((resolve) => {
+        let total = 0;
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            const val = cursor.value as CachedLyricsRecord;
+            let recordBytes = 0;
+            if (val.providers) {
+              for (const cand of Object.values(val.providers)) {
+                recordBytes += (cand.lyrics?.content?.length || 0) * 2;
+              }
+            } else {
+              recordBytes = (val.rawLyrics?.length || 0) * 2;
+            }
+            total += recordBytes;
+            cursor.continue();
+          } else {
+            resolve(total);
+          }
+        };
+        req.onerror = () => resolve(0);
+      });
+    });
+
+    if (result !== null && result !== undefined) {
+      return result;
+    }
+
+    let total = 0;
+    for (const item of this.memLyrics.values()) {
+      let recordBytes = 0;
+      if (item.providers) {
+        for (const cand of Object.values(item.providers)) {
+          recordBytes += (cand.lyrics?.content?.length || 0) * 2;
+        }
+      } else {
+        recordBytes = (item.rawLyrics?.length || 0) * 2;
+      }
+      total += recordBytes;
+    }
+    return total;
+  }
+
+  async getArtist(id: string): Promise<CachedArtistRecord | null> {
+    const mem = this.memArtists.get(id);
+    if (mem) return mem;
+
+    const result = await this.runTransaction("artists", "readonly", (store) => {
+      return new Promise<CachedArtistRecord | null>((resolve) => {
+        const req = store.get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    });
+
+    if (result) {
+      rememberLimited(this.memArtists, id, result, MEM_ARTIST_LIMIT);
+      return result;
+    }
+    return this.memArtists.get(id) || null;
+  }
+
+  async putArtist(record: CachedArtistRecord): Promise<void> {
+    rememberLimited(this.memArtists, record.id, record, MEM_ARTIST_LIMIT);
+
+    await this.runTransaction("artists", "readwrite", (store) => {
+      return new Promise<void>((resolve, reject) => {
+        const req = store.put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
+  }
+
+  async updateArtistChecked(id: string): Promise<void> {
+    const existing = await this.getArtist(id);
+    if (!existing) return;
+    existing.lastCheckedAt = Date.now();
+    await this.putArtist(existing);
+  }
+
+  async getTotalArtistBytes(): Promise<number> {
+    const result = await this.runTransaction("artists", "readonly", (store) => {
+      return new Promise<number>((resolve) => {
+        let total = 0;
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            const val = cursor.value as CachedArtistRecord;
+            total += JSON.stringify(val.data || {}).length * 2;
+            cursor.continue();
+          } else {
+            resolve(total);
+          }
+        };
+        req.onerror = () => resolve(0);
+      });
+    });
+
+    if (result !== null && result !== undefined) {
+      return result;
+    }
+
+    let total = 0;
+    for (const item of this.memArtists.values()) {
+      total += JSON.stringify(item.data || {}).length * 2;
+    }
+    return total;
+  }
+
+  async clearStore(
+    storeName: "tracks" | "audio" | "lyrics" | "artists",
+  ): Promise<void> {
+    if (storeName === "tracks") this.memTracks.clear();
+    if (storeName === "audio") this.memAudio.clear();
+    if (storeName === "lyrics") this.memLyrics.clear();
+    if (storeName === "artists") this.memArtists.clear();
+
+    await this.runTransaction(storeName, "readwrite", (store) => {
+      return new Promise<void>((resolve) => {
+        const req = store.clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      });
+    });
+  }
+
+  async close(): Promise<void> {
+    if (this.dbPromise) {
+      await bestEffortAsync(async () => {
+        const db = await this.dbPromise;
+        db?.close();
+      });
+      this.dbPromise = null;
+    }
+  }
+
+  async clearAll(): Promise<void> {
+    this.memTracks.clear();
+    this.memAudio.clear();
+    this.memLyrics.clear();
+    this.memArtists.clear();
+    await this.clearStore("audio");
+    await this.clearStore("tracks");
+    await this.clearStore("lyrics");
+    await this.clearStore("artists");
+  }
+}
+
+export const linerDb = new LinerDb();

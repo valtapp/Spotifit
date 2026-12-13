@@ -10,9 +10,9 @@ Repository: `valtapp/Spotifit`. Branches: work on `main` only when asked; `feat/
 
 Spotifit is a desktop music player for Windows, macOS and Linux. It is built with **Electron 44**, **React 19**, **Vite 8**, **TypeScript 5**, **Tailwind CSS 4** and **pnpm workspaces**. Tests use **Vitest**. Lint uses **oxlint**, format uses **Prettier**.
 
-The code is a rebranded fork of [Liner](https://github.com/tryliner/desktop) (`tryliner/desktop`). The product name is **Spotifit** in the UI, installer and repository. Many internal names still say **Liner**: package `@liner/client`, `liner://` deep link, `LINER_*` env vars, `liner_db_v1` IndexedDB, `liner-local://` protocol, `@liner/ytmusic`, `@liner/soundcloud`. **Do not mass-rename these.** A rename touches the API, stored data, deep links and the signer. Rename only when the task asks for it.
+The product name is **Spotifit** in the UI, installer and repository. Some internal identifiers keep a historical prefix for compatibility: package `@liner/client`, the `liner://` deep link, `LINER_*` env vars, `liner_db_v1` IndexedDB, the `liner-local://` protocol, `@liner/ytmusic` and `@liner/soundcloud`. Stored user data, deep links, the API and the signer depend on them. **Do not mass-rename these.** Rename only when the task asks for it.
 
-The backend is the Liner API (`api.tryliner.fun`, overridable with `VITE_API_URL`). Playback and the music catalog come from YouTube Music directly from the device. SoundCloud links are resolved locally. App updates are published to `valtapp/nartya-updates`.
+The backend is the Spotifit API (`api.tryliner.fun`, overridable with `VITE_API_URL`). Playback and the music catalog come from YouTube Music directly from the device. SoundCloud links are resolved locally. App updates are published to `valtapp/nartya-updates`, and the public download page is <https://valtapp.github.io/nartya-updates/>.
 
 License: source-available, non-commercial. Read `LICENSE` before you copy code to another project. Do not move this code into a public product.
 
@@ -86,7 +86,7 @@ Storage: IndexedDB `liner_db_v1` via `src/shared/storage/linerDb.ts`. Settings u
 2. **Renderer and main process are separate.** The renderer never imports `electron/`. It calls `window.<bridge>` APIs declared in `electron/preload.ts` and typed in `src/electron.d.ts`. A new IPC channel needs: a handler in the main process, a guarded `ipcMain.handle`, a preload entry, and the type. Follow an existing `*-ipc.ts` file.
 3. **No `nodeIntegration`.** Keep context isolation on. Never expose raw `ipcRenderer`.
 4. **The alias `@/` points to `src/`.** Use it instead of long relative paths.
-5. **Do not fork patterns.** Match the surrounding file: same hooks, stores, fetch helpers, error format and naming.
+5. **Do not invent a pattern for one call site.** Match the surrounding file: same hooks, stores, fetch helpers, error format and naming.
 
 ---
 

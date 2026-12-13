@@ -16,43 +16,64 @@ Built with Electron, React 19 and Vite.
 
 Spotifit is a Windows, macOS and Linux desktop player. It plays music from YouTube Music, from SoundCloud links and from audio files on your device. It shows lyrics synced word by word, draws animated backgrounds, and can show the current track in Discord.
 
-The code comes from the [Liner](https://github.com/tryliner/desktop) project. The app still talks to the Liner API (`api.tryliner.fun`) for accounts, library, playlists, lyrics and history. Work continues in this repository (`valtapp/Spotifit`).
-
-> [!IMPORTANT]
-> This is **source-available** code, not open source. Read [LICENSE](./LICENSE) before you copy, publish or ship it. The license allows personal, non-commercial use and contributions upstream. It does not allow a competing app or your own installer.
+Accounts, library, playlists, lyrics and listening history use the Spotifit API. You can point the app at another API with `VITE_API_URL`.
 
 ---
 
-## Features
+## Install Spotifit
 
-- **Playback**: queue, shuffle, repeat, crossfade-free gapless play, equalizer, pitch and speed control, output device picker.
-- **Lyrics**: word-level and line-level synced lyrics, offset control, fullscreen view, several providers.
-- **Library**: liked tracks, saved albums, artists and playlists, listening history, playlists you create.
-- **Playlist import** from Spotify, Apple Music, Deezer, SoundCloud and YouTube. Matching runs on your device.
-- **YouTube account sign-in** with a TV device code. Your YouTube library is read-only in the app.
-- **Local files**: add your own audio files, tags and covers; they never leave the device.
-- **Discord Rich Presence**, floating overlay player, media keys, tray controls, deep links (`spotifit://`, `liner://`).
-- **Appearance**: themes, custom colors, 11 languages, reduced-motion support.
-- **Updates**: GitHub releases from `valtapp/nartya-updates`.
+The easiest way to install the app is the download page: **<https://valtapp.github.io/nartya-updates/>**
 
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="50%">
-        <img src="./.github/assets/album-v2.png" alt="Album page" />
-        <br/><sub><b>Album</b></sub>
-      </td>
-      <td align="center" width="50%">
-        <img src="./.github/assets/lyrics-v2.png" alt="Fullscreen lyrics" />
-        <br/><sub><b>Fullscreen lyrics</b></sub>
-      </td>
-    </tr>
-  </table>
-</div>
+Open the page, find the **Spotifit** section, then choose your platform. The page detects Windows automatically and shows the direct download button.
+
+### Windows
+
+1. Go to <https://valtapp.github.io/nartya-updates/> and click **Windows x64 (EXE)** in the Spotifit section.
+   Direct file: `Spotifit-Setup-2.3.0.exe` (about 152 MB).
+2. Run the file you downloaded.
+3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. The app has no paid signing certificate, so Windows warns on every new build.
+4. Follow the installer. It creates a Start menu shortcut and opens the app at the end.
+5. Sign in, or create an account, in the app window.
+
+Spotifit updates itself on Windows. It checks for a new version a few seconds after launch and in **Settings → Updates**. You do not need to download the installer again.
+
+To uninstall: Windows Settings → Apps → Installed apps → Spotifit → Uninstall. Your settings and cache stay in `%APPDATA%\Spotifit`. Delete that folder only if you want a full reset.
+
+### Android
+
+The same page offers an Android build for phones and tablets:
+
+1. Click **Android (APK)** in the Spotifit section.
+   Direct file: `Spotifit-Android-2.2.0.apk`.
+2. Open the file from the notification or from the Files app.
+3. If Android asks, allow **"Install unknown apps"** for the app that opens the file (Chrome or Files).
+4. Tap **Install**.
+
+The Android app installs its own updates from the APK.
+
+### macOS and Linux
+
+macOS and Linux packages are built from this repository (see [Build from source](#build-from-source)). The download page only lists Windows and Android files.
+
+- **macOS**: open the `.dmg`, drag Spotifit to Applications, then right-click the app → **Open** the first time. The build is unsigned, so Gatekeeper blocks a normal double-click. If macOS says the app is damaged, run once in Terminal:
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Spotifit.app
+  ```
+- **Linux**: for the AppImage, run `chmod +x Spotifit-*.AppImage` then start it. For the Debian package, run `sudo apt install ./spotifit_*_amd64.deb`.
+
+### Auto-updates
+
+- Windows and Android update themselves. The update check runs at launch and from **Settings → Updates**.
+- Updates come from the GitHub releases of [`valtapp/nartya-updates`](https://github.com/valtapp/nartya-updates/releases) and from <https://valtapp.github.io/nartya-updates/>.
+- A new version installs over the old one. Settings, likes and playlists are kept.
 
 ---
 
 ## Requirements
+
+To **use** the installer: Windows 10/11, macOS or Linux, 64-bit. No extra tools.
+
+To **build** the app:
 
 - Node.js **22 or newer**
 - pnpm **10 or newer** (the lockfile is `pnpm-lock.yaml`)
@@ -62,7 +83,7 @@ Linux builds also need the usual Electron dependencies. Windows builds need no e
 
 ---
 
-## Setup
+## Build from source
 
 ```bash
 git clone https://github.com/valtapp/Spotifit.git
@@ -93,7 +114,7 @@ pnpm dev
 | `pnpm electron:build:linux` | AppImage and .deb |
 | `pnpm electron:build:mac` | dmg and zip, x64 and arm64 |
 
-Installers land in `release/`. Do not commit that folder. `release/`, `dist/`, `dist-electron/` and `node_modules/` are git-ignored.
+Installers land in `release/`. Do not commit that folder. `release/`, `dist/`, `dist-electron/` and `node_modules/` are git-ignored. Package files follow `package.json` → `build`: `Spotifit-Setup-<version>.exe`, `Spotifit-<version>.AppImage`, `spotifit_<version>_<arch>.deb`.
 
 ---
 
@@ -103,7 +124,7 @@ Copy `.env.example` to `.env.local`. Values are read at build time by Vite.
 
 | Variable | Use |
 | --- | --- |
-| `VITE_API_URL` | Base URL of the Liner API. Default `http://localhost:1337` in development, `https://api.tryliner.fun` in production |
+| `VITE_API_URL` | Base URL of the Spotifit API. Default `http://localhost:1337` in development, `https://api.tryliner.fun` in production |
 | `VITE_COVERS_PROXY_URL` | Cover image proxy |
 | `VITE_SHARE_BASE_URL` | Base URL for share links |
 | `LINER_DEV_SIGNING_SECRET` | Development request-signing secret. Never commit a real secret |
@@ -112,7 +133,7 @@ Copy `.env.example` to `.env.local`. Values are read at build time by Vite.
 | `LINER_SIMULATE` | Fake network faults: `liner-down`, `liner-timeout`, `youtube-blocked`, `youtube-timeout`, `youtube-refused` |
 | `LINER_SIMULATE_COUNTRY` | Country code reported by the network probe |
 
-Packaged builds ignore `LINER_SIMULATE`. Node `fetch` calls in the main process are not affected by it.
+Some variable names keep a letter prefix from an earlier version of the app. They are read by the code and must not be renamed. Packaged builds ignore `LINER_SIMULATE`. Node `fetch` calls in the main process are not affected by it.
 
 ---
 
@@ -126,7 +147,7 @@ Spotifit/
 │   ├── main.ts                # App startup, windows, IPC, deep links
 │   ├── preload.ts             # contextBridge API for the renderer
 │   ├── auth-session-*.ts      # Encrypted account session
-│   ├── local-tracks/          # Imported files and the liner-local:// protocol
+│   ├── local-tracks/          # Imported files and the custom local-audio protocol
 │   ├── youtube/               # YouTube playback helpers
 │   ├── overlay*.ts            # Floating overlay window
 │   ├── discord.ts             # Discord Rich Presence
@@ -153,6 +174,35 @@ Spotifit/
 ```
 
 Data flow in short: the React renderer calls the API and YouTube Music directly. The main process handles sessions, local files, updates, the overlay, Discord and network probes. The preload script exposes typed IPC channels to the renderer.
+
+---
+
+## Features
+
+- **Playback**: queue, shuffle, repeat, equalizer, pitch and speed control, output device picker.
+- **Lyrics**: word-level and line-level synced lyrics, offset control, fullscreen view, several providers.
+- **Library**: liked tracks, saved albums, artists and playlists, listening history, playlists you create.
+- **Playlist import** from Spotify, Apple Music, Deezer, SoundCloud and YouTube. Matching runs on your device.
+- **YouTube account sign-in** with a TV device code. Your YouTube library is read-only in the app.
+- **Local files**: add your own audio files, tags and covers; they never leave the device.
+- **Discord Rich Presence**, floating overlay player, media keys, tray controls, deep links (`spotifit://`).
+- **Appearance**: themes, custom colors, 11 languages, reduced-motion support.
+- **Updates**: built-in updater, with downloads hosted on `valtapp/nartya-updates`.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="./.github/assets/album-v2.png" alt="Album page" />
+        <br/><sub><b>Album</b></sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="./.github/assets/lyrics-v2.png" alt="Fullscreen lyrics" />
+        <br/><sub><b>Fullscreen lyrics</b></sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 
@@ -183,13 +233,11 @@ pnpm check             # what CI runs on a pull request
 
 Small, focused changes are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) first. Report security problems through [SECURITY.md](./SECURITY.md), not in a public issue.
 
-The original project and API are maintained at [tryliner/desktop](https://github.com/tryliner/desktop).
-
 ---
 
 ## License
 
-Source available under the **Liner Source-Available & Non-Commercial Contribution License**. See [LICENSE](./LICENSE). Commercial use, publishing a competing app or shipping your own installer is not allowed.
+Read [LICENSE](./LICENSE) before you use, copy or share the code. The code is source-available and non-commercial. Commercial use, a competing app or your own installer are not allowed.
 
 ---
 

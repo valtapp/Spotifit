@@ -35,8 +35,8 @@ public class UpdateChecker {
     private static final String TAG = "SpotifitUpdater";
     /** The download site first, then the older site as a fallback. */
     private static final String[] MANIFESTS = {
-            "https://valtapp.github.io/Spotifit/spotifit-release.json",
-            "https://raw.githubusercontent.com/valtapp/nartya-updates/main/spotifit-release.json",
+            "https://raw.githubusercontent.com/valtapp/spotifit-download/main/spotifit-release.json",
+            "https://valtapp.github.io/spotifit-download/spotifit-release.json",
     };
     private static final String APK_MIME = "application/vnd.android.package-archive";
     private static final int TIMEOUT_MS = 20_000;

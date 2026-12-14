@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import PopularTracksSection from "@/features/home/ui/PopularTracksSection";
 import DailyMixesSection from "@/features/home/ui/DailyMixesSection";
 import MyWaveHero, { MyWaveBackdrop } from "@/features/home/ui/MyWaveHero";
@@ -15,14 +15,33 @@ import {
 import { useTranslation } from "@/languages";
 import Button from "@/shared/ui/Button";
 import { useHomeBackdrop } from "@/features/home/hooks/useHomeBackdrop";
+import { probeHomeFeed, probeLines } from "@/features/home/lib/feedProbe";
 
 export default function HomePage() {
   const [attempt, setAttempt] = useState(0);
   return <HomeFeed key={attempt} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
+const PROBE_PRESS_MS = 600;
+
 function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
+  // long press on the failure card shows what each feed query really answered
+  const [probe, setProbe] = useState<string[] | null>(null);
+  const probeTimer = useRef<number | null>(null);
+  const startProbe = () => {
+    cancelProbe();
+    probeTimer.current = window.setTimeout(() => {
+      probeTimer.current = null;
+      void probeHomeFeed().then((results) => setProbe(probeLines(results)));
+    }, PROBE_PRESS_MS);
+  };
+  const cancelProbe = () => {
+    if (probeTimer.current !== null) {
+      window.clearTimeout(probeTimer.current);
+      probeTimer.current = null;
+    }
+  };
 
   const { tracks: listeningNow, isLoading: tracksLoading } = useListeningNow();
   const { data: popularTracksAllTime, isLoading: allTimeLoading } =
@@ -68,7 +87,13 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
       {isReady && !nothingLoaded && <MyWaveBackdrop />}
       <div className="relative z-1 grid grid-cols-1 items-start w-full">
         {isReady && nothingLoaded && (
-          <div className="col-start-1 row-start-1 flex min-h-[60vh] w-full flex-col items-center justify-center gap-[6px] px-[24px] text-center">
+          <div
+            className="col-start-1 row-start-1 flex min-h-[60vh] w-full flex-col items-center justify-center gap-[6px] px-[24px] text-center"
+            onPointerDown={startProbe}
+            onPointerUp={cancelProbe}
+            onPointerLeave={cancelProbe}
+            onPointerCancel={cancelProbe}
+          >
             <span className="text-title font-[600] text-text-primary">
               {t("home.load_failed")}
             </span>
@@ -82,6 +107,11 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
             >
               {t("offline.try_again")}
             </Button>
+            {probe ? (
+              <pre className="mt-[10px] max-w-full overflow-x-auto rounded-[10px] bg-fill px-[10px] py-[8px] text-left text-caption whitespace-pre-wrap text-text-tertiary">
+                {probe.join("\n")}
+              </pre>
+            ) : null}
           </div>
         )}
 

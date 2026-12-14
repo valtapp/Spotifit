@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "@/languages";
 import ColorField from "@/shared/ui/ColorField";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import {
   ACCENT_COLORS,
   MONO_ACCENT,
@@ -14,13 +15,15 @@ import { useIsDarkTheme } from "../../store/customizationStore";
 
 const SIZE = 22;
 const GAP = 10;
+// a phone row is narrower: smaller discs and a smaller gap keep every preset
+// inside the card instead of cutting the last one off
+const PHONE_SIZE = 19;
+const PHONE_GAP = 7;
 const RING_PAD = 4;
 const RING_WIDTH = 2;
 const SLIDE_MS = 200;
-const HEIGHT = SIZE + RING_PAD * 2;
 const PRESETS: readonly AccentColor[] = [MONO_ACCENT, ...ACCENT_COLORS];
 const SLOTS = PRESETS.length + 1;
-const WIDTH = SLOTS * (SIZE + GAP) - GAP + RING_PAD * 2;
 const FIRST_CUSTOM = "#FF7A59";
 const POPOVER_WIDTH = 216;
 const WHEEL_STOPS = [
@@ -44,21 +47,19 @@ const wheelColor = (turn: number) => {
   return `rgb(${channels.join(",")})`;
 };
 
-const WHEEL_RADIUS = SIZE / 2 - 0.3;
-const WHEEL = Array.from({ length: WHEEL_SLICES }, (_, i) => {
-  const point = (turn: number) => {
-    const angle = turn * Math.PI * 2;
-    return [Math.sin(angle) * WHEEL_RADIUS, -Math.cos(angle) * WHEEL_RADIUS];
-  };
-  const [x0, y0] = point(i / WHEEL_SLICES);
-  const [x1, y1] = point((i + 1) / WHEEL_SLICES);
-  return {
-    d: `M0 0L${x0} ${y0}A${WHEEL_RADIUS} ${WHEEL_RADIUS} 0 0 1 ${x1} ${y1}Z`,
-    fill: wheelColor((i + 0.5) / WHEEL_SLICES),
-  };
-});
-
-const centerOf = (index: number) => RING_PAD + SIZE / 2 + index * (SIZE + GAP);
+const buildWheel = (radius: number) =>
+  Array.from({ length: WHEEL_SLICES }, (_, i) => {
+    const point = (turn: number) => {
+      const angle = turn * Math.PI * 2;
+      return [Math.sin(angle) * radius, -Math.cos(angle) * radius];
+    };
+    const [x0, y0] = point(i / WHEEL_SLICES);
+    const [x1, y1] = point((i + 1) / WHEEL_SLICES);
+    return {
+      d: `M0 0L${x0} ${y0}A${radius} ${radius} 0 0 1 ${x1} ${y1}Z`,
+      fill: wheelColor((i + 0.5) / WHEEL_SLICES),
+    };
+  });
 
 export function AccentPicker({
   value,
@@ -71,6 +72,14 @@ export function AccentPicker({
 }) {
   const { t } = useTranslation();
   const dark = useIsDarkTheme();
+  const compact = isNativeShell();
+  const size = compact ? PHONE_SIZE : SIZE;
+  const gap = compact ? PHONE_GAP : GAP;
+  const height = size + RING_PAD * 2;
+  const width = SLOTS * (size + gap) - gap + RING_PAD * 2;
+  const centerOf = (index: number) =>
+    RING_PAD + size / 2 + index * (size + gap);
+  const wheelSlices = useMemo(() => buildWheel(size / 2 - 0.3), [size]);
   const [shown, setShown] = useState(value);
   const [canTransition, setCanTransition] = useState(false);
   const [open, setOpen] = useState(false);
@@ -174,13 +183,13 @@ export function AccentPicker({
       role="radiogroup"
       aria-label={label}
       className="relative flex items-center"
-      style={{ gap: GAP }}
+      style={{ gap }}
     >
       <svg
         aria-hidden
-        width={WIDTH}
-        height={HEIGHT}
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         className="pointer-events-none absolute block max-w-none"
         style={{ left: -RING_PAD, top: -RING_PAD }}
       >
@@ -188,13 +197,13 @@ export function AccentPicker({
           <circle
             key={color}
             cx={centerOf(i)}
-            cy={HEIGHT / 2}
-            r={SIZE / 2}
+            cy={height / 2}
+            r={size / 2}
             fill={accentTones(color, dark).fill}
           />
         ))}
-        <g transform={`translate(${centerOf(PRESETS.length)} ${HEIGHT / 2})`}>
-          {WHEEL.map((slice) => (
+        <g transform={`translate(${centerOf(PRESETS.length)} ${height / 2})`}>
+          {wheelSlices.map((slice) => (
             <path
               key={slice.d}
               d={slice.d}
@@ -211,8 +220,8 @@ export function AccentPicker({
               : undefined
           }
           cx={centerOf(index)}
-          cy={HEIGHT / 2}
-          r={HEIGHT / 2 - RING_WIDTH / 2}
+          cy={height / 2}
+          r={height / 2 - RING_WIDTH / 2}
           fill="none"
           strokeWidth={RING_WIDTH}
           style={{
@@ -232,7 +241,7 @@ export function AccentPicker({
           }
           onClick={() => pick(color)}
           className="relative shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-text-primary/40"
-          style={{ width: SIZE, height: SIZE }}
+          style={{ width: size, height: size }}
         />
       ))}
       <button
@@ -244,7 +253,7 @@ export function AccentPicker({
         aria-label={t("settings.accent.custom")}
         onClick={pickCustom}
         className="relative shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-text-primary/40"
-        style={{ width: SIZE, height: SIZE }}
+        style={{ width: size, height: size }}
       />
       {createPortal(
         <AnimatePresence>

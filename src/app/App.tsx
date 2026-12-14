@@ -22,6 +22,9 @@ import { useTouchBarSync } from "@/features/touchbar";
 import { useOverlaySync } from "@/features/overlay";
 import { useDiscordLinkWarmup, useDiscordSync } from "@/features/discord";
 import { AppRoutes } from "./routes";
+import { AppBackHandler } from "@/features/navigation/ui/AppBackHandler";
+import { useSleepTimerWatcher } from "@/features/player/hooks/useSleepTimerWatcher";
+import { SleepTimerHud } from "@/features/player/ui/SleepTimerMenu";
 import DeeplinkHandler from "./DeeplinkHandler";
 import EnvironmentWarning from "./EnvironmentWarning";
 import { ConnectionIssueModal } from "@/features/connectivity";
@@ -78,12 +81,20 @@ function DiscordSync() {
   return null;
 }
 
+function SleepTimerWatch() {
+  useSleepTimerWatcher();
+  return null;
+}
+
 export default function App() {
   useWindowDrag();
 
   return (
     <HashRouter>
       <CoverSwRegistrar />
+      <AppBackHandler />
+      <SleepTimerWatch />
+      <SleepTimerHud />
       <ThemeProvider
         attribute="data-theme"
         defaultTheme="system"

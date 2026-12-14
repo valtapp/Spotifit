@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { getAuthSession, subscribeAuthSession } from "@/shared/api";
 import AppFrame from "@/app/layout/AppFrame";
+import { MobileUpdateNotice } from "@/features/updater";
 import { useWindowState } from "@/features/navigation/hooks/useWindowState";
 
 export function AuthLock({ children }: { children: React.ReactNode }) {
@@ -45,7 +46,15 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return pathname === "/login" ? children : <AppFrame>{children}</AppFrame>;
+  if (pathname === "/login") return children;
+
+  return (
+    <>
+      <AppFrame>{children}</AppFrame>
+      {/* the phone banner sits over the frame, above the tab bar */}
+      <MobileUpdateNotice />
+    </>
+  );
 }
 
 export default AuthLock;

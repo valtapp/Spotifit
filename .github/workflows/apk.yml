@@ -42,17 +42,22 @@ jobs:
       # license question, so the licenses are answered here without a prompt
       - name: Use the Android SDK
         run: |
+          set +e
           sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          bin="$sdk/cmdline-tools/latest/bin"
-          if [ ! -x "$bin/sdkmanager" ]; then bin="$sdk/cmdline-tools/16.0/bin"; fi
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "sdk: $sdk"
+          ls "$sdk" || true
+          echo "platforms: $(ls "$sdk/platforms" 2>&1 | tr '\n' ' ')"
+          echo "build-tools: $(ls "$sdk/build-tools" 2>&1 | tr '\n' ' ')"
+          bin="$sdk/cmdline-tools/latest/bin"
+          [ -x "$bin/sdkmanager" ] || bin="$sdk/cmdline-tools/16.0/bin"
           echo "$bin" >> "$GITHUB_PATH"
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           yes | "$bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
-          echo "platforms: $(ls "$sdk/platforms" | tr '\n' ' ')"
-          echo "build-tools: $(ls "$sdk/build-tools" | tr '\n' ' ')"
+          "$bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" || true
+          echo "platforms now: $(ls "$sdk/platforms" 2>&1 | tr '\n' ' ')"
+          exit 0
 
       # android-mobile has no wrapper, so the action puts gradle on the PATH
       - name: Setup Gradle

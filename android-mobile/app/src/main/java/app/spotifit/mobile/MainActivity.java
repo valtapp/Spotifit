@@ -2,6 +2,7 @@ package app.spotifit.mobile;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
@@ -30,8 +31,11 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int NOTIFICATION_PERMISSION_REQUEST = 4210;
 
+    private static final String AUTH_CALLBACK_PREFIX = "spotifit://auth-callback";
+
     private WebView webView;
     private UpdateBridge updateBridge;
+    private AuthBridge authBridge;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -93,9 +97,14 @@ public class MainActivity extends AppCompatActivity {
         updateBridge = new UpdateBridge(this, webView);
         webView.addJavascriptInterface(updateBridge, UpdateBridge.NAME);
 
+        // Google sign-in opens the system browser and returns by deep link
+        authBridge = new AuthBridge(this, webView);
+        webView.addJavascriptInterface(authBridge, AuthBridge.NAME);
+
         setContentView(webView);
         webView.loadUrl(APP_URL);
 
+        handleAuthIntent(getIntent());
         requestNotificationPermission();
         // one silent check on every launch, without waiting for a tap
         updateBridge.checkInBackground();
@@ -111,6 +120,19 @@ public class MainActivity extends AppCompatActivity {
         requestPermissions(
                 new String[]{Manifest.permission.POST_NOTIFICATIONS},
                 NOTIFICATION_PERMISSION_REQUEST);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null || intent.getData() == null || authBridge == null) return;
+        String url = intent.getData().toString();
+        if (url.startsWith(AUTH_CALLBACK_PREFIX)) authBridge.deliver(url);
     }
 
     @Override

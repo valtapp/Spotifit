@@ -1,0 +1,79 @@
+name: Android APK
+
+# built by hand: it publishes a real file on the android-2.4.5 release
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Build and publish the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # the project is a pnpm workspace, npm ci cannot read workspace: deps
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install the Android platform and build tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      # android-mobile has no wrapper, so the action puts gradle on the PATH
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # worker, web bundle, assets and the signed APK in one script
+      - name: Build the APK
+        run: bash android-mobile/build-apk.sh
+
+      - name: Read the APK
+        id: apk
+        run: |
+          cp android-mobile/app/build/outputs/apk/debug/app-debug.apk spotifit-android.apk
+          size=$(stat -c%s spotifit-android.apk)
+          sha=$(sha256sum spotifit-android.apk | cut -d' ' -f1)
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Spotifit Android 2.4.5"
+            echo ""
+            echo "- file: spotifit-android.apk"
+            echo "- size: $size bytes"
+            echo "- sha256: $sha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the APK on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload android-2.4.5 spotifit-android.apk --clobber --repo "${{ github.repository }}"

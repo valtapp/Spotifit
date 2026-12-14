@@ -16,6 +16,30 @@ export type AccountStatus = "idle" | "opening" | "signed-in" | "error";
 
 type Pending = { verifier: string; state: string };
 
+/** The real text of a failure: the http status, the api code, then its message. */
+function errorText(err: unknown): string {
+  const error = err as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  } | null;
+  const status = typeof error?.status === "number" ? error.status : 0;
+  const code = typeof error?.code === "string" ? error.code : "";
+  const message =
+    error instanceof Error ? error.message : String(error?.message ?? "");
+  const parts = [
+    status > 0 ? String(status) : "",
+    code,
+    message && message !== "undefined" ? message : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "unknown error";
+}
+
+function isExpiredSession(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return status === 401 || status === 403;
+}
+
 function readPending(): Pending | null {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
@@ -70,6 +94,8 @@ async function refresh(session: AccountSession): Promise<AccountSession> {
 
 type State = {
   status: AccountStatus;
+  /** false until the stored session has been read once at launch */
+  hydrated: boolean;
   user: AccountUser | null;
   error: string | null;
   initialize: () => Promise<void>;
@@ -77,24 +103,42 @@ type State = {
   complete: (url: string) => Promise<void>;
   signOut: () => Promise<void>;
   clearError: () => void;
+  /** the session is gone: back to the sign-in screen, local settings stay */
+  expire: (reason: string) => void;
 };
 
 export const useAccountStore = create<State>((set, get) => ({
   status: "idle",
+  hydrated: false,
   user: null,
   error: null,
   initialize: async () => {
     const stored = readSession();
-    if (!stored) return;
+    if (!stored) {
+      set({ status: "idle", user: null, hydrated: true });
+      return;
+    }
     set({ status: "signed-in", user: userFromSession(stored) });
-    if (stored.expires_at - 60 > Date.now() / 1000) return;
+    if (stored.expires_at - 60 > Date.now() / 1000) {
+      set({ hydrated: true });
+      return;
+    }
     try {
       const next = await refresh(stored);
       writeSession(next);
-      set({ status: "signed-in", user: userFromSession(next) });
-    } catch {
+      set({
+        status: "signed-in",
+        user: userFromSession(next),
+        hydrated: true,
+      });
+    } catch (err) {
       writeSession(null);
-      set({ status: "idle", user: null });
+      set({
+        status: "idle",
+        user: null,
+        hydrated: true,
+        error: isExpiredSession(err) ? errorText(err) : null,
+      });
     }
   },
   signIn: async () => {
@@ -105,8 +149,8 @@ export const useAccountStore = create<State>((set, get) => ({
       const challenge = await createChallenge(verifier);
       localStorage.setItem(PENDING_KEY, JSON.stringify({ verifier, state }));
       openInBrowser(authorizeUrl(AUTH_REDIRECT_URL, challenge, state));
-    } catch {
-      set({ status: "error", error: "google_sign_in_failed" });
+    } catch (err) {
+      set({ status: "error", error: errorText(err) });
     }
   },
   complete: async (url) => {
@@ -121,11 +165,17 @@ export const useAccountStore = create<State>((set, get) => ({
       const session = await exchange(code, pending.verifier);
       clearPending();
       writeSession(session);
-      set({ status: "signed-in", user: userFromSession(session), error: null });
-      void syncAccount(session).catch(() => undefined);
-    } catch {
+      set({
+        status: "signed-in",
+        user: userFromSession(session),
+        error: null,
+      });
+      void syncAccount(session).catch((err) => {
+        if (isExpiredSession(err)) get().expire(errorText(err));
+      });
+    } catch (err) {
       clearPending();
-      set({ status: "error", error: "google_sign_in_failed" });
+      set({ status: "error", error: errorText(err) });
     }
   },
   signOut: async () => {
@@ -142,4 +192,9 @@ export const useAccountStore = create<State>((set, get) => ({
   },
   clearError: () =>
     set({ error: null, status: get().user ? "signed-in" : "idle" }),
+  expire: (reason) => {
+    writeSession(null);
+    clearPending();
+    set({ status: "idle", user: null, error: reason });
+  },
 }));

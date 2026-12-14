@@ -2,11 +2,11 @@ import { useState, useEffect } from "react";
 import { useToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { APP_VERSION } from "@/shared/config/version";
-import { useUpdaterStore } from "@/features/updater";
 import {
   checkMobileUpdate,
   isMobileUpdaterAvailable,
-} from "@/features/updater/mobile/mobileUpdater";
+  useUpdaterStore,
+} from "@/features/updater";
 
 export function useAboutAppVersion() {
   const { t } = useTranslation();

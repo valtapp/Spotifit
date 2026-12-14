@@ -30,22 +30,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Spotifit on Android keeps itself up to date: it reads the published release
- * file, compares the version with the installed one, downloads the APK, checks
- * its sha256 and its signature, then hands the file to the system installer.
- *
- * The page talks to this class through the {@code SpotifitUpdater} bridge. The
- * answers come back asynchronously through {@code window.__spotifitUpdaterEvent},
- * never as a blocking call.
- *
- * Every failure is reported with the real system code, so the screen shows more
- * than "App not installed".
+ * Spotifit on Android keeps itself up to date from the shared release file.
+ * Failures carry the real system code, not "App not installed".
  */
 public class UpdateBridge {
 
     public static final String NAME = "SpotifitUpdater";
 
     static final String RELEASE_JSON_URL =
+            "https://valtapp.github.io/nartya-updates/spotifit-release.json";
+    private static final String FALLBACK_JSON_URL =
             "https://valtapp.github.io/spotifit-download/spotifit-release.json";
     static final String PREFS = "spotifit_updates";
     private static final String CHANNEL_ID = "spotifit_updates";
@@ -70,8 +64,6 @@ public class UpdateBridge {
         ACTIVE = new WeakReference<>(this);
         emitPendingResult();
     }
-
-    // ---------------------------------------------------------------- bridge
 
     @JavascriptInterface
     public String installedVersion() {
@@ -120,13 +112,11 @@ public class UpdateBridge {
         checkForUpdate();
     }
 
-    // ----------------------------------------------------------------- check
-
     private void doCheck() {
         JSONObject event = new JSONObject();
         try {
             event.put("type", "check");
-            JSONObject release = UpdateFiles.readJson(RELEASE_JSON_URL);
+            JSONObject release = readRelease();
             String version = UpdateFiles.firstNonEmpty(
                     release.optString("androidVersion"), release.optString("version"));
             String url = release.optString("androidUrl");
@@ -158,7 +148,16 @@ public class UpdateBridge {
         }
     }
 
-    // -------------------------------------------------------------- download
+    /** The common site first, then the older Android page as a fallback. */
+    private JSONObject readRelease() throws Exception {
+        try {
+            JSONObject release = UpdateFiles.readJson(RELEASE_JSON_URL);
+            if (!release.optString("androidUrl").isEmpty()) return release;
+        } catch (Exception error) {
+            Log.w(TAG, "the common release file did not answer", error);
+        }
+        return UpdateFiles.readJson(FALLBACK_JSON_URL);
+    }
 
     private void doDownloadAndInstall() {
         try {
@@ -200,8 +199,6 @@ public class UpdateBridge {
         }
     }
 
-    // -------------------------------------------------------------- results
-
     static void deliverInstallResult(
             Context context, int status, String message, Intent confirmation) {
         String code = statusName(status);
@@ -236,8 +233,6 @@ public class UpdateBridge {
         // the page needs a moment before it can take the event
         main.postDelayed(() -> emitRaw(pending), 4000);
     }
-
-    // ---------------------------------------------------------------- events
 
     private void emit(JSONObject event) {
         emitRaw(event.toString());
@@ -299,8 +294,6 @@ public class UpdateBridge {
         }
     }
 
-    // --------------------------------------------------------- notifications
-
     private void notifyUpdate(String version) {
         boolean french = Locale.getDefault().getLanguage().startsWith("fr");
         String title = french ? "Mise à jour disponible" : "Update available";
@@ -343,8 +336,6 @@ public class UpdateBridge {
             Log.w(TAG, "the notification was not shown", error);
         }
     }
-
-    // ---------------------------------------------------------------- helpers
 
     static boolean canInstallPackages(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;

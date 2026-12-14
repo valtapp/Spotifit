@@ -74,29 +74,56 @@ interface SettingRowProps extends SearchableProps {
   control?: ReactNode;
   icon?: ReactNode;
   explained?: boolean;
+  /**
+   * A control that needs the whole width (a wide picker, a list of choices)
+   * moves under the label on a phone. A small one (a switch) stays on the
+   * right of the same line. The desktop layout never stacks.
+   */
+  stack?: boolean;
 }
 
-export function SettingRow({ control, icon, ...text }: SettingRowProps) {
+export function SettingRow({
+  control,
+  icon,
+  stack = false,
+  ...text
+}: SettingRowProps) {
   if (!matchesSearch(text)) return null;
-  // a phone is too narrow for text and a wide control on one line
   const phone = isNativeShell();
+  const below = phone && stack;
 
   return (
     <div
       className={cn(
-        rowSurface,
-        "flex min-h-[52px] gap-[14px] py-[10px]",
-        phone ? "flex-col items-stretch" : "items-center justify-between",
+        phone
+          ? cn(
+              "flex px-[16px] py-[12px]",
+              below
+                ? "flex-col items-stretch gap-[10px]"
+                : "items-center gap-[12px]",
+            )
+          : cn(
+              rowSurface,
+              "flex min-h-[52px] items-center justify-between gap-[14px] py-[10px]",
+            ),
       )}
     >
-      {icon ? (
-        <span className="flex shrink-0 self-start pt-[1px] text-text-tertiary [&_svg]:h-[18px] [&_svg]:w-[18px]">
-          {icon}
-        </span>
-      ) : null}
-      <RowText {...text} />
+      <div
+        className={cn(
+          "flex min-w-0 flex-1",
+          below ? "items-start" : "items-center",
+          icon ? (phone ? "gap-[12px]" : "gap-[14px]") : undefined,
+        )}
+      >
+        {icon ? (
+          <span className="flex shrink-0 self-start pt-[1px] text-text-tertiary [&_svg]:h-[18px] [&_svg]:w-[18px]">
+            {icon}
+          </span>
+        ) : null}
+        <RowText {...text} />
+      </div>
       {control ? (
-        <div className={phone ? "w-full" : "shrink-0"}>{control}</div>
+        <div className={below ? "w-full min-w-0" : "shrink-0"}>{control}</div>
       ) : null}
     </div>
   );
@@ -108,9 +135,16 @@ interface SettingBlockProps extends SearchableProps {
 
 export function SettingBlock({ children, ...text }: SettingBlockProps) {
   if (!matchesSearch(text)) return null;
+  const phone = isNativeShell();
 
   return (
-    <div className={cn(rowSurface, "flex flex-col gap-[12px] py-[10px]")}>
+    <div
+      className={cn(
+        rowSurface,
+        "flex flex-col gap-[12px]",
+        phone ? "py-[12px]" : "py-[10px]",
+      )}
+    >
       <RowText {...text} />
       {children}
     </div>
@@ -126,6 +160,8 @@ export function SettingSection({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const phone = isNativeShell();
+
   return (
     <section className="flex flex-col [&:has(>[data-settings-card]>div:empty)]:hidden">
       {label ? (
@@ -138,8 +174,22 @@ export function SettingSection({
           ) : null}
         </div>
       ) : null}
-      <div data-settings-card className={cn(PANEL_FILL_CLASS, "py-[4px]")}>
-        <div className="flex flex-col">{children}</div>
+      <div
+        data-settings-card
+        className={cn(
+          PANEL_FILL_CLASS,
+          phone ? "overflow-hidden rounded-[16px]" : "py-[4px]",
+        )}
+      >
+        <div
+          className={cn(
+            "flex flex-col",
+            // one card, thin lines between the options inside it
+            phone && "[&>*+*]:border-t [&>*+*]:border-border-alpha-14",
+          )}
+        >
+          {children}
+        </div>
       </div>
     </section>
   );

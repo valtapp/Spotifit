@@ -1,0 +1,39 @@
+// Signature Android de Spotifit avec la clé du dépôt privé.
+// À appliquer depuis android-mobile/app/build.gradle :
+//
+//     apply from: "$rootDir/keystore/signing.gradle"
+//
+// Ne jamais supprimer upload-keystore.jks : les téléphones refusent alors
+// toutes les mises à jour.
+
+def keystoreDir = new File(rootDir, 'keystore')
+def keystoreFile = new File(keystoreDir, 'upload-keystore.jks')
+def keystoreAlias = 'spotifit'
+// Mot de passe noté dans keystore/README.md.
+// La variable d'environnement SPOTIFIT_KEYSTORE_PASSWORD le remplace.
+def keystorePassword = System.getenv('SPOTIFIT_KEYSTORE_PASSWORD') ?: 'JlrvC3VJVUEzF5QkYEMUfAFI'
+
+if (!keystoreFile.exists()) {
+    throw new GradleException("Clé absente : ${keystoreFile}. Ne jamais la supprimer.")
+}
+
+android {
+    signingConfigs {
+        spotifit {
+            storeFile keystoreFile
+            storePassword keystorePassword
+            keyAlias keystoreAlias
+            keyPassword keystorePassword
+            storeType 'JKS'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.spotifit
+        }
+        release {
+            signingConfig signingConfigs.spotifit
+        }
+    }
+}

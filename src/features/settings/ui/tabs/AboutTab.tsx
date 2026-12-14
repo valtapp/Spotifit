@@ -5,9 +5,13 @@ import logo from "@/assets/logo.svg";
 import { AboutBackdrop } from "./AboutBackdrop";
 import { useAboutAppVersion } from "./useAboutAppVersion";
 import UpdateNotificationCard from "@/features/updater/ui/UpdateNotificationCard";
+import { cn } from "@/shared/lib/utils";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 
 export function AboutTab({ searchQuery }: { searchQuery?: string }) {
   const { t } = useTranslation();
+  // a narrow screen gets the same card, with tighter padding
+  const phone = isNativeShell();
   const { appVersion, checkingUpdate, lastCheckedTime, handleCheckUpdates } =
     useAboutAppVersion();
 
@@ -32,7 +36,14 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
   return (
     <div className="flex w-full flex-col">
       <UpdateNotificationCard />
-      <div className="relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-panel bg-fill-subtle p-[28px]">
+      <div
+        className={cn(
+          "relative flex w-full flex-col overflow-hidden bg-fill-subtle",
+          phone
+            ? "min-h-[240px] rounded-[16px] p-[20px]"
+            : "min-h-[340px] rounded-panel p-[28px]",
+        )}
+      >
         <AboutBackdrop />
         <div className="relative flex items-start justify-between">
           <div className="flex flex-col items-start gap-[8px]">
@@ -63,7 +74,10 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
             type="button"
             onClick={handleCheckUpdates}
             disabled={checkingUpdate}
-            className="flex h-[42px] items-center gap-[10px] rounded-item border-0 bg-text-primary/85 px-[18px] text-title font-[500] text-bg-primary transition-colors hover:bg-text-primary disabled:cursor-default disabled:opacity-70"
+            className={cn(
+              "flex h-[42px] items-center gap-[10px] rounded-item border-0 bg-text-primary/85 px-[18px] text-title font-[500] text-bg-primary transition-colors hover:bg-text-primary disabled:cursor-default disabled:opacity-70",
+              phone && "w-full justify-center",
+            )}
           >
             <Refresh1Line
               size={18}

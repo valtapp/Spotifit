@@ -5,6 +5,8 @@ import {
 } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 import { ToggleSwitch } from "@/shared/ui";
+import { cn } from "@/shared/lib/utils";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import { useYoutubePreferences } from "@/shared/youtube";
 import { YoutubeAccountCard } from "@/features/youtube-auth";
 import { SettingRow, SettingSection } from "../controls";
@@ -19,7 +21,12 @@ export function YoutubeTab({ searchQuery }: { searchQuery?: string }) {
   const setSyncLibrary = useYoutubePreferences((s) => s.setSyncLibrary);
 
   return (
-    <div className="flex flex-col gap-[28px]">
+    <div
+      className={cn(
+        "flex flex-col",
+        isNativeShell() ? "gap-[18px]" : "gap-[28px]",
+      )}
+    >
       {!searchQuery?.trim() && <YoutubeAccountCard />}
       <SettingSection
         label={t("settings.youtube.section_playback") || "Playback"}

@@ -30,6 +30,8 @@ import {
   YoutubeTab,
 } from "./tabs";
 import { SettingsSidebar, type SettingsNavIconProps } from "./SettingsSidebar";
+import { MobileSettingsList } from "./mobile/MobileSettingsList";
+import { APP_VERSION } from "@/shared/config/version";
 import { isNativeShell } from "@/shared/utils/nativeShell";
 
 type TabId =
@@ -297,9 +299,12 @@ export default function SettingsModal() {
 
   const [activeTab, setActiveTab] = useState<TabId>("Playback");
   const [searchQuery, setSearchQuery] = useState("");
+  // null shows the phone list screen, a tab id shows one settings page
+  const [mobileTab, setMobileTab] = useState<TabId | null>(null);
 
   const handleClose = () => {
     setSearchQuery("");
+    setMobileTab(null);
     close();
   };
 
@@ -442,37 +447,52 @@ export default function SettingsModal() {
     style: contentFadeStyle,
   } = useScrollFade<HTMLDivElement>();
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => (!next ? handleClose() : undefined)}
-      maxWidth={phone ? "100%" : 940}
-      fullscreen={phone}
+  const page = (
+    <div
       className={
         phone
-          ? "p-0 h-full flex-col overflow-hidden bg-bg-canvas backdrop-blur-none backdrop-saturate-100"
-          : "p-0 h-[720px] max-h-[90vh] flex-row overflow-hidden bg-bg-canvas backdrop-blur-none backdrop-saturate-100"
+          ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-surface dark:bg-bg-elevated"
+          : "relative my-[8px] mr-[8px] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] rounded-l-[8px] bg-bg-surface dark:bg-bg-elevated"
       }
     >
-      <SettingsSidebar
-        groups={filteredGroups}
-        activeTab={activeTab}
-        onSelect={selectTab}
-        labels={tabLabels}
-        icons={TAB_ICONS}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onClose={handleClose}
-      />
-
-      {/* the sidebar sits on the black canvas, the page in its own card beside it */}
-      <div
-        className={
-          phone
-            ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-surface dark:bg-bg-elevated"
-            : "relative my-[8px] mr-[8px] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] rounded-l-[8px] bg-bg-surface dark:bg-bg-elevated"
-        }
-      >
+      {phone ? (
+        <div className="flex shrink-0 items-center gap-[6px] px-[8px] pt-[10px] pb-[4px]">
+          <button
+            type="button"
+            aria-label={t("common.back") || "Retour"}
+            onClick={() => {
+              setSearchQuery("");
+              setMobileTab(null);
+            }}
+            className="inline-flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-transparent p-0 text-text-primary active:bg-fill"
+          >
+            <svg
+              aria-hidden
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-[19px] font-[600] tracking-[-0.015em] text-text-primary">
+            {tabLabels[activeTab]}
+          </h2>
+          <button
+            type="button"
+            aria-label={t("common.close") || "Close"}
+            onClick={handleClose}
+            className="inline-flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-transparent p-0 text-text-tertiary active:bg-fill"
+          >
+            <CloseLine size={18} />
+          </button>
+        </div>
+      ) : (
         <DialogHeader
           className="shrink-0 px-[20px] pt-[20px] pb-[16px]"
           title={tabLabels[activeTab]}
@@ -488,9 +508,16 @@ export default function SettingsModal() {
             </button>
           }
         />
+      )}
 
-        <div
-          ref={attachContentFade}
+      {phone && tabDescriptions[activeTab] ? (
+        <p className="m-0 shrink-0 px-[20px] pb-[6px] text-caption leading-[17px] text-text-tertiary">
+          {tabDescriptions[activeTab]}
+        </p>
+      ) : null}
+
+      <div
+        ref={attachContentFade}
           onScroll={onContentScroll}
           style={contentFadeStyle}
           className="min-h-0 flex-1 overflow-y-auto"
@@ -528,7 +555,50 @@ export default function SettingsModal() {
             </motion.div>
           </div>
         </div>
-      </div>
+    </div>
+  );
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (!next ? handleClose() : undefined)}
+      maxWidth={phone ? "100%" : 940}
+      fullscreen={phone}
+      className={
+        phone
+          ? "p-0 h-full flex-col overflow-hidden bg-bg-canvas backdrop-blur-none backdrop-saturate-100"
+          : "p-0 h-[720px] max-h-[90vh] flex-row overflow-hidden bg-bg-canvas backdrop-blur-none backdrop-saturate-100"
+      }
+    >
+      {phone ? (
+        mobileTab === null ? (
+          <MobileSettingsList
+            groups={filteredGroups}
+            labels={tabLabels}
+            icons={TAB_ICONS}
+            values={{ About: APP_VERSION }}
+            onSelect={setMobileTab}
+            onClose={handleClose}
+          />
+        ) : (
+          page
+        )
+      ) : (
+        <>
+          {/* the sidebar sits on the black canvas, the page in its own card beside it */}
+          <SettingsSidebar
+            groups={filteredGroups}
+            activeTab={activeTab}
+            onSelect={selectTab}
+            labels={tabLabels}
+            icons={TAB_ICONS}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onClose={handleClose}
+          />
+          {page}
+        </>
+      )}
     </Dialog>
   );
 }

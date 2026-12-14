@@ -3,6 +3,8 @@ import { useTheme } from "next-themes";
 import { useTranslation, LOCALE_OPTIONS } from "@/languages";
 import { MenuSelect, ToggleSwitch } from "@/shared/ui";
 import { revealThemeChange } from "@/shared/lib";
+import { cn } from "@/shared/lib/utils";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import { SettingBlock, SettingRow, SettingSection } from "../controls";
 import { AccentPicker } from "./AccentPicker";
 import { ThemePicker, type ThemeMode } from "./ThemePicker";
@@ -117,7 +119,12 @@ export function AppearanceTab({ searchQuery }: { searchQuery?: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-[28px]">
+    <div
+      className={cn(
+        "flex flex-col",
+        isNativeShell() ? "gap-[18px]" : "gap-[28px]",
+      )}
+    >
       <SettingSection>
         <SettingRow
           title={t("settings.language.label")}
@@ -157,6 +164,7 @@ export function AppearanceTab({ searchQuery }: { searchQuery?: string }) {
           titleKey="settings.accent.title"
           descKey="settings.accent.description"
           searchQuery={searchQuery}
+          stack
           control={
             <AccentPicker
               value={accent}

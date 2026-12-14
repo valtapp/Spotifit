@@ -1,6 +1,6 @@
 name: Android APK
 
-# built by hand: it publishes a real file on the android-2.5.0 release
+# built by hand: it publishes a real file on the android-2.5.1 release
 on:
   workflow_dispatch:
 
@@ -81,7 +81,7 @@ jobs:
           echo "size=$size" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           {
-            echo "## Spotifit Android 2.5.0"
+            echo "## Spotifit Android 2.5.1"
             echo ""
             echo "- file: spotifit-android.apk"
             echo "- size: $size bytes"
@@ -91,4 +91,4 @@ jobs:
       - name: Publish the APK on the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload android-2.5.0 spotifit-android.apk --clobber --repo "${{ github.repository }}"
+        run: gh release upload android-2.5.1 spotifit-android.apk --clobber --repo "${{ github.repository }}"

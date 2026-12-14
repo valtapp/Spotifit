@@ -150,7 +150,6 @@ public class UpdateBridge {
             event.put("error", "");
         } catch (Exception error) {
             Log.w(TAG, "update check failed", error);
-            event.put("available", false);
             putError(event, "CHECK_FAILED", UpdateFiles.describe(error));
         }
         emit(event);
@@ -370,6 +369,7 @@ public class UpdateBridge {
 
     private static void putError(JSONObject event, String code, String message) {
         try {
+            event.put("available", false);
             event.put("code", code);
             event.put("error", message);
         } catch (Exception ignored) {

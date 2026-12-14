@@ -10,8 +10,8 @@ android {
         applicationId "app.spotifit.mobile"
         minSdk 23
         targetSdk 34
-        versionCode 020301
-        versionName "2.3.1"
+        versionCode 020401
+        versionName "2.4.1"
     }
 
     buildTypes {
@@ -39,4 +39,5 @@ configurations.all {
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core:1.13.1'
 }

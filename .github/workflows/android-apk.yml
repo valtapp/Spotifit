@@ -75,14 +75,19 @@ jobs:
           mkdir -p android-mobile/app/src/main/assets/www
           cp -r dist-mobile/. android-mobile/app/src/main/assets/www/
           cp android-mobile/shell/native-bridge.js android-mobile/app/src/main/assets/www/native-bridge.js
+          cp android-mobile/shell/updater-bridge.js android-mobile/app/src/main/assets/www/updater-bridge.js
           cp android-mobile/shell/dist/youtube-worker.js android-mobile/app/src/main/assets/www/youtube-worker.js
           python3 - android-mobile/app/src/main/assets/www/index.html <<'PY'
           import sys
 
           path = sys.argv[1]
           html = open(path, encoding="utf-8").read()
-          tags = '<script src="./native-bridge.js"></script>\n    <script src="./youtube-worker.js"></script>'
-          if "youtube-worker.js" not in html:
+          tags = '<script src="./native-bridge.js"></script>\n    <script src="./youtube-worker.js"></script>\n    <script src="./updater-bridge.js"></script>'
+          if "updater-bridge.js" not in html:
+              head = html.index("<head>") + len("<head>")
+              html = html[:head] + "\n    " + tags + html[head:]
+              open(path, "w", encoding="utf-8").write(html)
+          elif "youtube-worker.js" not in html:
               head = html.index("<head>") + len("<head>")
               html = html[:head] + "\n    " + tags + html[head:]
               open(path, "w", encoding="utf-8").write(html)
@@ -99,6 +104,22 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: cp android-mobile/app/build/outputs/apk/debug/app-debug.apk "Spotifit-Android-${VERSION}.apk"
 
+      - name: Sign the APK
+        if: inputs.release && env.KEYSTORE_B64 != ''
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          VERSION: ${{ inputs.version }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/spotifit.jks"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f 4 android-mobile/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/spotifit.jks" --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$PASS" --key-pass "pass:$PASS" \
+            --out "Spotifit-Android-${VERSION}.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "Spotifit-Android-${VERSION}.apk"
+
       - name: Publish the release
         if: inputs.release
         uses: softprops/action-gh-release@v2
@@ -113,13 +134,14 @@ jobs:
           make_latest: "true"
 
       - name: Write the manifest
+        if: inputs.release
         env:
           VERSION: ${{ inputs.version }}
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, urllib.request
+          import base64, hashlib, json, os, urllib.request
 
           version = os.environ["VERSION"]
           tag = os.environ["TAG"] or f"spotifit-android-v{version}"
@@ -145,6 +167,8 @@ jobs:
           manifest["version"] = version
           manifest["androidUrl"] = url
           manifest["androidSizeMb"] = size
+          digest = hashlib.sha256(open(name, "rb").read()).hexdigest()
+          manifest["androidSha256"] = digest
           manifest["notes"] = notes
           payload = {
               "message": f"Spotifit Android {version}",

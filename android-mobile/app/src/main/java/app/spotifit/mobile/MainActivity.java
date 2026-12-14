@@ -26,6 +26,7 @@ public class MainActivity extends AppCompatActivity {
             "https://appassets.androidplatform.net/assets/www/index.html";
 
     private WebView webView;
+    private UpdateChecker updateChecker;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -83,8 +84,18 @@ public class MainActivity extends AppCompatActivity {
         // cross-origin calls leave the CORS rules behind
         webView.addJavascriptInterface(new NativeFetchBridge(webView), NativeFetchBridge.NAME);
 
+        // self-update from the download site, no Play Store
+        updateChecker = new UpdateChecker(this, webView);
+        webView.addJavascriptInterface(updateChecker, UpdateChecker.NAME);
+
         setContentView(webView);
         webView.loadUrl(APP_URL);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (updateChecker != null) updateChecker.resume();
     }
 
     @Override

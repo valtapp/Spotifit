@@ -38,8 +38,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # the action asks the license question on stdin and hangs: we answer here
       - name: Setup the Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+
+      - name: Accept the SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Install the Android platform and build tools
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"

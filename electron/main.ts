@@ -270,8 +270,44 @@ handleTrusted("deeplink:take", () => {
   deeplinkRendererReady = true;
   const target = pendingDeeplink;
   pendingDeeplink = null;
+  if (pendingAuthCallback) {
+    const url = pendingAuthCallback;
+    pendingAuthCallback = null;
+    pushAuthCallback(url);
+  }
   return target;
 });
+
+const AUTH_CALLBACK_PREFIX = "spotifit://auth-callback";
+
+let pendingAuthCallback: string | null = null;
+
+function pushAuthCallback(url: string, attempt = 0) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const script =
+    "window.__spotifitAuthCallback ? (window.__spotifitAuthCallback(" +
+    JSON.stringify(url) +
+    "), true) : false";
+  void mainWindow.webContents
+    .executeJavaScript(script)
+    .then((taken) => {
+      if (!taken && attempt < 20) {
+        setTimeout(() => pushAuthCallback(url, attempt + 1), 500);
+      }
+    })
+    .catch(() => undefined);
+}
+
+function deliverAuthCallback(url: string | null | undefined) {
+  if (!url || !url.startsWith(AUTH_CALLBACK_PREFIX)) return;
+  if (mainWindow && deeplinkRendererReady) pushAuthCallback(url);
+  else pendingAuthCallback = url;
+}
+
+const startupAuthCallback = process.argv.find((arg) =>
+  arg.startsWith(AUTH_CALLBACK_PREFIX),
+);
+if (startupAuthCallback) pendingAuthCallback = startupAuthCallback;
 
 const DEFAULT_WINDOW_WIDTH = 1200;
 const DEFAULT_WINDOW_HEIGHT = 780;
@@ -538,11 +574,17 @@ if (!gotTheLock) {
       mainWindow.show();
       mainWindow.focus();
     }
-    if (raw) deliverDeeplink(parseDeeplink(raw));
+    const authArg = argv.find((arg) => arg.startsWith(AUTH_CALLBACK_PREFIX));
+    if (authArg) deliverAuthCallback(authArg);
+    else if (raw) deliverDeeplink(parseDeeplink(raw));
   });
 
   app.on("open-url", (event, url) => {
     event.preventDefault();
+    if (url.startsWith(AUTH_CALLBACK_PREFIX)) {
+      deliverAuthCallback(url);
+      return;
+    }
     deliverDeeplink(parseDeeplink(url));
   });
 

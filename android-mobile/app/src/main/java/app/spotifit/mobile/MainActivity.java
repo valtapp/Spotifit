@@ -1,7 +1,10 @@
 package app.spotifit.mobile;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,7 +28,10 @@ public class MainActivity extends AppCompatActivity {
     private static final String APP_URL =
             "https://appassets.androidplatform.net/assets/www/index.html";
 
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 4210;
+
     private WebView webView;
+    private UpdateBridge updateBridge;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -83,8 +89,28 @@ public class MainActivity extends AppCompatActivity {
         // cross-origin calls leave the CORS rules behind
         webView.addJavascriptInterface(new NativeFetchBridge(webView), NativeFetchBridge.NAME);
 
+        // the app reads the release file, downloads and installs its own updates
+        updateBridge = new UpdateBridge(this, webView);
+        webView.addJavascriptInterface(updateBridge, UpdateBridge.NAME);
+
         setContentView(webView);
         webView.loadUrl(APP_URL);
+
+        requestNotificationPermission();
+        // one silent check on every launch, without waiting for a tap
+        updateBridge.checkInBackground();
+    }
+
+    /** Android 13 and later ask the user before an app may post a notification. */
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        requestPermissions(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                NOTIFICATION_PERMISSION_REQUEST);
     }
 
     @Override
@@ -104,6 +130,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        updateBridge = null;
         if (webView != null) {
             webView.setVisibility(View.GONE);
             webView.destroy();

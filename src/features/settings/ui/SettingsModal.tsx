@@ -17,6 +17,7 @@ import {
 import Dialog from "@/shared/ui/Dialog";
 import { DialogHeader } from "@/shared/ui";
 import { useScrollFade } from "@/shared/hooks";
+import { cn } from "@/shared/lib/utils";
 import { useTranslation, getTranslationsForAllLocales } from "@/languages";
 import { useModalStore } from "@/features/library";
 import {
@@ -518,43 +519,53 @@ export default function SettingsModal() {
 
       <div
         ref={attachContentFade}
-          onScroll={onContentScroll}
-          style={contentFadeStyle}
-          className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={onContentScroll}
+        style={contentFadeStyle}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto",
+          phone && "overflow-x-hidden",
+        )}
+      >
+        <div
+          className={cn(
+            "flex w-full flex-col font-sans",
+            phone
+              ? "px-[20px] pt-[8px] pb-[28px]"
+              : "min-h-full px-[20px] pt-[2px] pb-[20px]",
+          )}
         >
-          <div className="flex min-h-full w-full flex-col px-[20px] pt-[2px] pb-[20px] font-sans">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="flex-1 flex flex-col"
-            >
-              {activeTab === "Playback" && (
-                <PlaybackTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Shortcuts" && (
-                <ShortcutsTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Overlay" && (
-                <OverlayTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Discord" && (
-                <DiscordTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Youtube" && (
-                <YoutubeTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Appearance" && (
-                <AppearanceTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "Storage" && (
-                <StorageTab searchQuery={searchQuery} />
-              )}
-              {activeTab === "About" && <AboutTab searchQuery={searchQuery} />}
-            </motion.div>
-          </div>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className={cn("flex flex-col", !phone && "flex-1")}
+          >
+            {activeTab === "Playback" && (
+              <PlaybackTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Shortcuts" && (
+              <ShortcutsTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Overlay" && (
+              <OverlayTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Discord" && (
+              <DiscordTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Youtube" && (
+              <YoutubeTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Appearance" && (
+              <AppearanceTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "Storage" && (
+              <StorageTab searchQuery={searchQuery} />
+            )}
+            {activeTab === "About" && <AboutTab searchQuery={searchQuery} />}
+          </motion.div>
         </div>
+      </div>
     </div>
   );
 
@@ -577,7 +588,11 @@ export default function SettingsModal() {
             labels={tabLabels}
             icons={TAB_ICONS}
             values={{ About: APP_VERSION }}
-            onSelect={setMobileTab}
+            onSelect={(id) => {
+              // the list picks the page: the header and the body both follow it
+              setActiveTab(id);
+              setMobileTab(id);
+            }}
             onClose={handleClose}
           />
         ) : (

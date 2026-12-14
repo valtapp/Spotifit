@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { motion } from "framer-motion";
 import { cn } from "@/shared/lib";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 
 export interface PresetPillOption<T> {
   value: T;
@@ -44,6 +45,9 @@ export function PresetPills<T>({
   className,
 }: PresetPillsProps<T>) {
   const layoutId = useId();
+  // on a phone the track fills the row and a long label wraps instead of
+  // pushing the row wider than the screen
+  const phone = isNativeShell();
 
   return (
     <div
@@ -53,7 +57,8 @@ export function PresetPills<T>({
       className={cn(
         "gap-[2px] bg-fill transition-opacity",
         TRACK_CLASSES[size],
-        fill ? "grid" : "grid w-fit",
+        fill || phone ? "grid" : "grid w-fit",
+        phone && "w-full",
         disabled && "pointer-events-none opacity-50",
         className,
       )}
@@ -73,8 +78,11 @@ export function PresetPills<T>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "relative flex cursor-pointer items-center justify-center whitespace-nowrap border-0 transition-colors",
+              "relative flex cursor-pointer items-center justify-center border-0 transition-colors",
               SIZE_CLASSES[size],
+              phone
+                ? "h-auto min-h-[28px] py-[6px] px-[4px] text-center whitespace-normal leading-[15px]"
+                : "whitespace-nowrap",
               "bg-transparent",
               active
                 ? "text-text-primary"

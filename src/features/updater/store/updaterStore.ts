@@ -138,7 +138,10 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       });
       const res = await downloadAndInstallMobile();
       if (res && !res.ok) {
-        set({ status: "error", error: installErrorText(res.code, res.message) });
+        set({
+          status: "error",
+          error: installErrorText(res.code, res.message),
+        });
       }
       return;
     }

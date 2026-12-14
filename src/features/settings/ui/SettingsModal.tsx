@@ -13,6 +13,7 @@ import {
   InfoCircle,
   Database,
   Widget5,
+  UserCircle,
 } from "@solar-icons/react";
 import Dialog from "@/shared/ui/Dialog";
 import { DialogHeader } from "@/shared/ui";
@@ -21,6 +22,7 @@ import { cn } from "@/shared/lib/utils";
 import { useTranslation, getTranslationsForAllLocales } from "@/languages";
 import { useModalStore } from "@/features/library";
 import {
+  AccountTab,
   PlaybackTab,
   ShortcutsTab,
   AppearanceTab,
@@ -36,6 +38,7 @@ import { APP_VERSION } from "@/shared/config/version";
 import { isNativeShell } from "@/shared/utils/nativeShell";
 
 type TabId =
+  | "Account"
   | "Playback"
   | "Shortcuts"
   | "Overlay"
@@ -46,6 +49,7 @@ type TabId =
   | "About";
 
 const TAB_ICONS: Record<TabId, React.ComponentType<SettingsNavIconProps>> = {
+  Account: UserCircle,
   Playback: Play,
   Shortcuts: KeyboardFill,
   Overlay: Widget5,
@@ -56,9 +60,11 @@ const TAB_ICONS: Record<TabId, React.ComponentType<SettingsNavIconProps>> = {
   About: InfoCircle,
 };
 
-type TabGroupKey = "player" | "interface" | "integrations" | "application";
+type TabGroupKey =
+  "account" | "player" | "interface" | "integrations" | "application";
 
 const TAB_GROUPS: { labelKey: TabGroupKey; ids: TabId[] }[] = [
+  { labelKey: "account", ids: ["Account"] },
   { labelKey: "player", ids: ["Playback", "Shortcuts"] },
   { labelKey: "interface", ids: ["Appearance", "Overlay"] },
   { labelKey: "integrations", ids: ["Youtube", "Discord"] },
@@ -328,6 +334,7 @@ export default function SettingsModal() {
   };
 
   const tabLabels: Record<TabId, string> = {
+    Account: t("settings.tabs.account") || "Account",
     Playback: t("settings.tabs.playback"),
     Shortcuts: t("settings.tabs.shortcuts") || "Shortcuts",
     Overlay: t("settings.tabs.overlay") || "Overlay",
@@ -339,6 +346,7 @@ export default function SettingsModal() {
   };
 
   const tabDescriptions: Record<TabId, string> = {
+    Account: t("settings.account.description"),
     Playback: t("settings.playback.description"),
     Shortcuts:
       t("settings.shortcuts.description") ||
@@ -363,6 +371,7 @@ export default function SettingsModal() {
     const set = new Set<TabId>();
 
     const TAB_LABEL_KEYS: Record<TabId, string> = {
+      Account: "settings.tabs.account",
       Playback: "settings.tabs.playback",
       Shortcuts: "settings.tabs.shortcuts",
       Overlay: "settings.tabs.overlay",
@@ -374,6 +383,7 @@ export default function SettingsModal() {
     };
 
     const TAB_DESC_KEYS: Record<TabId, string> = {
+      Account: "settings.account.description",
       Playback: "settings.playback.description",
       Shortcuts: "settings.shortcuts.description",
       Overlay: "settings.overlay.description",
@@ -541,6 +551,9 @@ export default function SettingsModal() {
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className={cn("flex flex-col", !phone && "flex-1")}
           >
+            {activeTab === "Account" && (
+              <AccountTab searchQuery={searchQuery} />
+            )}
             {activeTab === "Playback" && (
               <PlaybackTab searchQuery={searchQuery} />
             )}

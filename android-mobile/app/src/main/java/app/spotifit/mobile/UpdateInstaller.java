@@ -43,14 +43,14 @@ final class UpdateInstaller {
                     }
                     session.fsync(out);
                 }
-            }
 
-            Intent result = new Intent(activity, InstallResultReceiver.class);
-            result.setAction(InstallResultReceiver.ACTION_INSTALL_RESULT);
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
-            PendingIntent pending =
-                    PendingIntent.getBroadcast(activity, sessionId, result, flags);
-            installer.commit(sessionId, pending.getIntentSender());
+                Intent result = new Intent(activity, InstallResultReceiver.class);
+                result.setAction(InstallResultReceiver.ACTION_INSTALL_RESULT);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
+                PendingIntent pending =
+                        PendingIntent.getBroadcast(activity, sessionId, result, flags);
+                session.commit(pending.getIntentSender());
+            }
             Log.i(TAG, "install session " + sessionId + " committed");
         } catch (Exception error) {
             Log.w(TAG, "the installer session failed, opening the file", error);

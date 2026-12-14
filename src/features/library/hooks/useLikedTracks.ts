@@ -11,6 +11,9 @@ import {
   onLibraryChanged,
   refreshLibrary,
 } from "@/shared/cache/libraryCache";
+import { LOCAL_GUEST_USER } from "@/shared/api/localGuestBackend";
+import { describeApiError } from "@/shared/api/apiError";
+import { showToast } from "@/shared/ui";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import type { Track } from "@/shared/types";
 
@@ -39,9 +42,12 @@ const likeWaiters = new Map<
 const likeSettledEpoch = new Map<string, number>();
 let likeEpoch = 0;
 
+// Likes always belong to an owner. Without a cloud session the app runs in the
+// local guest mode, and its likes live in the local database (localStorage).
+// Returning null here made the list empty and wiped every new like.
 function sessionOwner(): string | null {
   const session = getAuthSession();
-  if (!session?.accessToken) return null;
+  if (!session?.accessToken) return LOCAL_GUEST_USER.id;
   return session.user?.id ?? "";
 }
 
@@ -219,6 +225,12 @@ async function syncTrackLike(trackId: string, confirmed: boolean) {
     }
   } catch (error) {
     failure = error ?? new Error("like sync failed");
+  }
+  if (failure !== undefined) {
+    // a failed write shows the real error instead of a state that never changes
+    showToast("Favori non enregistré", "error", {
+      description: describeApiError(failure),
+    });
   }
   desiredLikes.delete(trackId);
   syncingLikes.delete(trackId);

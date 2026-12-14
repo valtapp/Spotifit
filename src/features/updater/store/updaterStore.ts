@@ -1,5 +1,13 @@
 import { create } from "zustand";
 import type { UpdateInfo, UpdateDownloadProgress } from "@/../electron/preload";
+import {
+  canInstallApks,
+  checkMobileUpdate,
+  downloadAndInstallMobile,
+  getMobileUpdater,
+  openInstallPermissionSettings,
+  subscribeMobileUpdater,
+} from "../mobile/mobileUpdater";
 
 export type UpdaterStatus =
   "idle" | "checking" | "available" | "downloading" | "downloaded" | "error";
@@ -20,11 +28,25 @@ export interface UpdaterState {
   installUpdate: () => Promise<void>;
   reset: () => void;
   initUpdaterListeners: () => () => void;
+  /** Android only: binds the native update events. Safe to call twice. */
+  initMobileUpdater: () => void;
+  /** Android only: true when the user must allow installs for Spotifit. */
+  installPermissionMissing: () => boolean;
+  openInstallSettings: () => void;
 }
 
 function messageOf(err: unknown, fallback: string): string {
   return (err instanceof Error && err.message) || fallback;
 }
+
+/** The message the phone shows: the system code first, then its detail. */
+function installErrorText(code?: string, message?: string): string {
+  const label = code?.trim() || "INSTALL_FAILED";
+  const detail = message?.trim();
+  return detail ? `${label} · ${detail}` : label;
+}
+
+let mobileBound = false;
 
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   status: "idle",
@@ -35,6 +57,37 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   dismissedVersion: null,
 
   checkForUpdates: async () => {
+    // a phone has no Electron bridge: Android answers through its own bridge
+    if (getMobileUpdater()) {
+      set({ status: "checking", error: null });
+      const res = await checkMobileUpdate();
+      if (!res) {
+        set({
+          status: "error",
+          error: "the app did not answer the update check",
+        });
+        return;
+      }
+      if (res.error) {
+        set({ status: "error", error: installErrorText(res.code, res.error) });
+        return;
+      }
+      if (res.available && res.version) {
+        set({
+          status: "available",
+          updateInfo: {
+            version: res.version,
+            releaseNotes: res.notes,
+          },
+          isDialogOpen: false,
+          error: null,
+        });
+      } else {
+        set({ status: "idle", updateInfo: null, error: null });
+      }
+      return;
+    }
+
     const electron = window.linerElectron;
     if (!electron?.checkForUpdates) return;
 
@@ -76,6 +129,20 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   },
 
   startDownload: async () => {
+    if (getMobileUpdater()) {
+      set({
+        isDialogOpen: false,
+        status: "downloading",
+        downloadProgress: null,
+        error: null,
+      });
+      const res = await downloadAndInstallMobile();
+      if (res && !res.ok) {
+        set({ status: "error", error: installErrorText(res.code, res.message) });
+      }
+      return;
+    }
+
     const electron = window.linerElectron;
     if (!electron?.downloadUpdate) return;
 
@@ -91,6 +158,12 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   },
 
   installUpdate: async () => {
+    if (getMobileUpdater()) {
+      // the APK is verified and kept: Android opens its installer again
+      await get().startDownload();
+      return;
+    }
+
     const electron = window.linerElectron;
     if (!electron?.quitAndInstall) return;
     try {
@@ -108,6 +181,61 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       downloadProgress: null,
       error: null,
     });
+  },
+
+  initMobileUpdater: () => {
+    if (mobileBound || !getMobileUpdater()) return;
+    mobileBound = true;
+    subscribeMobileUpdater((event) => {
+      if (event.type === "check") {
+        if (event.available && event.version) {
+          set({
+            status: "available",
+            updateInfo: {
+              version: event.version,
+              releaseNotes: event.notes,
+            },
+            error: null,
+          });
+        } else if (event.error) {
+          set({
+            status: "error",
+            error: installErrorText(event.code, event.error),
+          });
+        } else {
+          set({ status: "idle", updateInfo: null, error: null });
+        }
+        return;
+      }
+      if (event.type === "progress") {
+        set({
+          status: "downloading",
+          downloadProgress: {
+            percent: Math.max(0, Math.min(100, event.percent ?? 0)),
+            transferred: event.transferred ?? 0,
+            total: event.total ?? 0,
+            bytesPerSecond: 0,
+          },
+        });
+        return;
+      }
+      if (event.type === "install") {
+        if (event.ok) {
+          set({ status: "downloaded", error: null });
+        } else {
+          set({
+            status: "error",
+            error: installErrorText(event.code, event.message),
+          });
+        }
+      }
+    });
+  },
+
+  installPermissionMissing: () => !canInstallApks(),
+
+  openInstallSettings: () => {
+    openInstallPermissionSettings();
   },
 
   initUpdaterListeners: () => {

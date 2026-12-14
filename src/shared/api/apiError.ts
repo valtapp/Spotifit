@@ -11,6 +11,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Real error text (status, code, message) for the user, not a silent state. */
+export function describeApiError(err: unknown): string {
+  if (err instanceof ApiError) {
+    const parts = [
+      err.status ? `HTTP ${err.status}` : null,
+      err.code ?? null,
+      err.message || null,
+    ];
+    return parts.filter(Boolean).join(" · ") || "Erreur inconnue";
+  }
+  if (err instanceof Error) return err.message || err.name;
+  return String(err);
+}
+
 type Translate = (
   key: string,
   vars?: Record<string, string | number>,

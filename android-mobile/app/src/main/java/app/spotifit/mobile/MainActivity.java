@@ -92,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
 
         // cross-origin calls leave the CORS rules behind
         webView.addJavascriptInterface(new NativeFetchBridge(webView), NativeFetchBridge.NAME);
+        webView.addJavascriptInterface(new ShellBridge(this), ShellBridge.NAME);
 
         // the app reads the release file, downloads and installs its own updates
         updateBridge = new UpdateBridge(this, webView);
@@ -141,13 +142,23 @@ public class MainActivity extends AppCompatActivity {
         webView.saveState(outState);
     }
 
+    /**
+     * The web app decides first: it closes overlays and walks its own router
+     * history. The app only leaves from the home screen.
+     */
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        WebView view = webView;
+        if (view == null) {
+            super.onBackPressed();
             return;
         }
-        super.onBackPressed();
+        view.evaluateJavascript(
+                "(function(){try{return window.spotifitHandleBack?String(window.spotifitHandleBack()):'false'}catch(e){return 'false'}})()",
+                value -> {
+                    if (value != null && value.contains("true")) return;
+                    finish();
+                });
     }
 
     @Override

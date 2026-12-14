@@ -3,6 +3,10 @@ import { useToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { APP_VERSION } from "@/shared/config/version";
 import { useUpdaterStore } from "@/features/updater";
+import {
+  checkMobileUpdate,
+  isMobileUpdaterAvailable,
+} from "@/features/updater/mobile/mobileUpdater";
 
 export function useAboutAppVersion() {
   const { t } = useTranslation();
@@ -26,16 +30,31 @@ export function useAboutAppVersion() {
     if (checkingUpdate) return;
     setCheckingUpdate(true);
     try {
-      await useUpdaterStore.getState().checkForUpdates();
-      const status = useUpdaterStore.getState().status;
-      const updateInfo = useUpdaterStore.getState().updateInfo;
-      if (status === "available" && updateInfo) {
-        useUpdaterStore.getState().openDialog();
+      if (isMobileUpdaterAvailable()) {
+        // Android answers with the published release file
+        const result = await checkMobileUpdate();
+        if (result?.available) {
+          useUpdaterStore.getState().openDialog();
+        } else if (result?.error) {
+          toast(`${result.code ?? "CHECK_FAILED"} · ${result.error}`, "error");
+        } else {
+          toast(
+            t("settings.about.latest_version_toast", { version: appVersion }),
+            "info",
+          );
+        }
       } else {
-        toast(
-          t("settings.about.latest_version_toast", { version: appVersion }),
-          "info",
-        );
+        await useUpdaterStore.getState().checkForUpdates();
+        const status = useUpdaterStore.getState().status;
+        const updateInfo = useUpdaterStore.getState().updateInfo;
+        if (status === "available" && updateInfo) {
+          useUpdaterStore.getState().openDialog();
+        } else {
+          toast(
+            t("settings.about.latest_version_toast", { version: appVersion }),
+            "info",
+          );
+        }
       }
     } catch {
       toast(

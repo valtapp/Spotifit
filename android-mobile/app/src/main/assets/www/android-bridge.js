@@ -265,8 +265,8 @@
     onDeeplink: unsubscribe,
 
     signRequest: signRequest,
-    signCoverUrl: function (payload) {
-      return toPromise(payload);
+    signCoverUrl: function () {
+      return Promise.reject(new Error("signer_unavailable"));
     },
     signRawPayload: function () {
       return toPromise("");
@@ -377,12 +377,12 @@
   };
 
   /*
-   * The app signs its own requests on the phone: it has no native signer, so
-   * the signature the API expects cannot be produced here. Returning the input
-   * leaves the callers on their "unsigned" path instead of crashing.
+   * The phone has no native signer: the signing key stays in the Electron main
+   * process. Say so with a real error, so the caller keeps its "unsigned" path
+   * and never treats an unsigned value as signed.
    */
-  function signRequest(input) {
-    return toPromise(input);
+  function signRequest() {
+    return Promise.reject(new Error("signer_unavailable"));
   }
 
   var absent = {

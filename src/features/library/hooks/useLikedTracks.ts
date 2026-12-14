@@ -11,6 +11,7 @@ import {
   onLibraryChanged,
   refreshLibrary,
 } from "@/shared/cache/libraryCache";
+import { LOCAL_GUEST_USER } from "@/shared/api/localGuestBackend";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import type { Track } from "@/shared/types";
 import {
@@ -49,7 +50,9 @@ let followUpReload = false;
 
 function sessionOwner(): string | null {
   const session = getAuthSession();
-  if (!session?.accessToken) return null;
+  // Local mode has no session, but its likes live in the local backend under
+  // the guest id. A null owner here would stop the list from ever loading.
+  if (!session?.accessToken) return LOCAL_GUEST_USER.id;
   return session.user?.id ?? "";
 }
 

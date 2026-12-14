@@ -33,8 +33,11 @@ public class UpdateChecker {
     public static final String NAME = "SpotifitUpdater";
 
     private static final String TAG = "SpotifitUpdater";
-    private static final String DEFAULT_MANIFEST =
-            "https://raw.githubusercontent.com/valtapp/nartya-updates/main/spotifit-release.json";
+    /** The download site first, then the older site as a fallback. */
+    private static final String[] MANIFESTS = {
+            "https://valtapp.github.io/Spotifit/spotifit-release.json",
+            "https://raw.githubusercontent.com/valtapp/nartya-updates/main/spotifit-release.json",
+    };
     private static final String APK_MIME = "application/vnd.android.package-archive";
     private static final int TIMEOUT_MS = 20_000;
     private static final ExecutorService POOL = Executors.newFixedThreadPool(2);
@@ -147,7 +150,17 @@ public class UpdateChecker {
     }
 
     private static JSONObject manifest() throws Exception {
-        return new JSONObject(readText(DEFAULT_MANIFEST));
+        Exception last = null;
+        for (String address : MANIFESTS) {
+            try {
+                JSONObject parsed = new JSONObject(readText(address));
+                if (!parsed.optString("androidUrl").isEmpty()) return parsed;
+                last = new IllegalStateException("no_android_url");
+            } catch (Exception error) {
+                last = error;
+            }
+        }
+        throw last == null ? new IllegalStateException("no_manifest") : last;
     }
 
     private void storeUrl(String url, String sum) {

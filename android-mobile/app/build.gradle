@@ -10,8 +10,8 @@ android {
         applicationId "app.spotifit.mobile"
         minSdk 23
         targetSdk 34
-        versionCode 020401
-        versionName "2.4.1"
+        versionCode 020403
+        versionName "2.4.3"
     }
 
     buildTypes {

@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAccountBootstrap, useAuthStore } from "@/features/auth";
+import {
+  useAccountBootstrap,
+  useAccountStore,
+  useAuthStore,
+  GoogleSignInGate,
+} from "@/features/auth";
 import { getAuthSession, subscribeAuthSession } from "@/shared/api";
 import AppFrame from "@/app/layout/AppFrame";
 import { MobileUpdateNotice } from "@/features/updater";
@@ -13,6 +18,8 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
   const initialize = useAuthStore((state) => state.initialize);
   const { isEdgeToEdge } = useWindowState();
   useAccountBootstrap();
+  const accountHydrated = useAccountStore((state) => state.hydrated);
+  const accountUser = useAccountStore((state) => state.user);
 
   useEffect(() => {
     void initialize();
@@ -34,6 +41,21 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
       navigate("/", { replace: true });
     }
   }, [pathname, navigate, status]);
+
+  // no Google account, no app: the sign-in screen is the only way in
+  if (!accountUser) {
+    return (
+      <>
+        <div
+          className={`h-full w-full bg-bg-canvas ${isEdgeToEdge ? "rounded-none" : "rounded-item"}`}
+        >
+          {accountHydrated ? <GoogleSignInGate /> : null}
+        </div>
+        {/* the launch update check keeps running behind the sign-in screen */}
+        <MobileUpdateNotice />
+      </>
+    );
+  }
 
   if (
     status === "initializing" ||

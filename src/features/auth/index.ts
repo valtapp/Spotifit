@@ -12,6 +12,7 @@ export {
 export { SignOutDialog } from "./ui/SignOutDialog";
 export {
   GoogleAccountCard,
+  GoogleSignInGate,
   onAuthCallback,
   useAccountBootstrap,
   useAccountStore,

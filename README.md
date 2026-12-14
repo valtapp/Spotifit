@@ -22,7 +22,7 @@ Accounts, library, playlists, lyrics and listening history use the Spotifit API.
 
 ## Install Spotifit
 
-The easiest way to install the app is the download page: **<https://valtapp.github.io/nartya-updates/>**
+The easiest way to install the app is the download page: **<https://valtapp.github.io/nartya-updates/>**. For Android, use <https://valtapp.github.io/spotifit-download/>.
 
 Open the page, find the **Spotifit** section, then choose your platform. The page detects Windows automatically and shows the direct download button.
 
@@ -41,15 +41,18 @@ To uninstall: Windows Settings → Apps → Installed apps → Spotifit → Unin
 
 ### Android
 
-The same page offers an Android build for phones and tablets:
+The Android app has its own download page: **<https://valtapp.github.io/spotifit-download/>**
 
-1. Click **Android (APK)** in the Spotifit section.
-   Direct file: `Spotifit-Android-2.2.0.apk`.
-2. Open the file from the notification or from the Files app.
-3. If Android asks, allow **"Install unknown apps"** for the app that opens the file (Chrome or Files).
-4. Tap **Install**.
+1. Open <https://valtapp.github.io/spotifit-download/> on your phone.
+2. Tap **Télécharger l'APK**. The button always serves the newest build.
+   Direct file: [Spotifit Android 2.4.3](https://github.com/valtapp/spotifit-download/releases/download/android-2.4.3/spotifit-android.apk) (about 6.6 MB).
+3. Open the file from the notification or from the Files app.
+4. If Android asks, allow **"Install unknown apps"** for the app that opens the file (Chrome or Files).
+5. Tap **Install**, then open Spotifit.
 
-The Android app installs its own updates from the APK.
+The page also shows the version, the size and the sha256 of the file, so you can check the download.
+
+The Android app installs its own updates. It reads [spotifit-release.json](https://valtapp.github.io/spotifit-download/spotifit-release.json) at launch, and downloads the new APK when a newer version exists. An older APK (2.2.0 or older) cannot update itself: install the newest APK by hand once.
 
 ### macOS and Linux
 
@@ -63,8 +66,8 @@ macOS and Linux packages are built from this repository (see [Build from source]
 
 ### Auto-updates
 
-- Windows and Android update themselves. The update check runs at launch and from **Settings → Updates**.
-- Updates come from the GitHub releases of [`valtapp/nartya-updates`](https://github.com/valtapp/nartya-updates/releases) and from <https://valtapp.github.io/nartya-updates/>.
+- Windows updates itself. The update check runs at launch and from **Settings → Updates**. Windows files come from the GitHub releases of [`valtapp/nartya-updates`](https://github.com/valtapp/nartya-updates/releases) and from <https://valtapp.github.io/nartya-updates/>.
+- Android updates itself from <https://valtapp.github.io/spotifit-download/> and from the releases of [`valtapp/spotifit-download`](https://github.com/valtapp/spotifit-download/releases).
 - A new version installs over the old one. Settings, likes and playlists are kept.
 
 ---
@@ -187,7 +190,7 @@ Data flow in short: the React renderer calls the API and YouTube Music directly.
 - **Local files**: add your own audio files, tags and covers; they never leave the device.
 - **Discord Rich Presence**, floating overlay player, media keys, tray controls, deep links (`spotifit://`).
 - **Appearance**: themes, custom colors, 11 languages, reduced-motion support.
-- **Updates**: built-in updater, with downloads hosted on `valtapp/nartya-updates`.
+- **Updates**: built-in updater. Windows downloads come from `valtapp/nartya-updates`, Android downloads from `valtapp/spotifit-download`.
 
 <div align="center">
   <table>

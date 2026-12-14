@@ -98,9 +98,11 @@ export function SettingRow({
         phone
           ? cn(
               "flex px-[16px] py-[12px]",
+              // a small control stays on the right; a wide one goes to its own
+              // line under the text instead of squeezing the label
               below
                 ? "flex-col items-stretch gap-[10px]"
-                : "items-center gap-[12px]",
+                : "flex-wrap items-center gap-x-[12px] gap-y-[8px]",
             )
           : cn(
               rowSurface,
@@ -112,6 +114,7 @@ export function SettingRow({
         className={cn(
           "flex min-w-0 flex-1",
           below ? "items-start" : "items-center",
+          phone && !below && "min-w-[150px]",
           icon ? (phone ? "gap-[12px]" : "gap-[14px]") : undefined,
         )}
       >

@@ -77,6 +77,7 @@ export interface LinerElectronApi {
   toggleMaximize: () => Promise<void>;
   toggleFullScreen: () => Promise<void>;
   close: () => Promise<void>;
+  sleepHold?: (minutes: number) => Promise<void>;
   isMaximized: () => Promise<boolean>;
   isFullScreen: () => Promise<boolean>;
   getRememberWindowBounds: () => Promise<boolean>;
@@ -248,6 +249,8 @@ const api: LinerElectronApi = {
   toggleMaximize: () => ipcRenderer.invoke("window:toggle-maximize"),
   toggleFullScreen: () => ipcRenderer.invoke("window:toggle-fullscreen"),
   close: () => ipcRenderer.invoke("window:close"),
+  sleepHold: (minutes: number) =>
+    ipcRenderer.invoke("system:sleep-hold", minutes),
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
   isFullScreen: () => ipcRenderer.invoke("window:is-fullscreen"),
   getRememberWindowBounds: () =>

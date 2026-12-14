@@ -167,6 +167,7 @@
     "play_next": "Lire ensuite",
     "like": "J'aime",
     "unlike": "Je n'aime plus",
+    "like_failed": "Impossible d'enregistrer le favori. Nouvel essai automatique.",
     "add_to_playlist": "Ajouter à la playlist",
     "remove_from_playlist": "Retirer de la playlist",
     "no_items": "Aucun élément pour l'instant",
@@ -525,6 +526,16 @@
     }
   },
   "player": {
+    "sleep_timer": {
+      "title": "Minuteur de sommeil",
+      "description": "La musique s'arrête à la fin du minuteur, puis l'application se ferme.",
+      "minutes": "{count} min",
+      "start": "Lancer le minuteur",
+      "remaining": "Temps restant",
+      "cancel": "Annuler le minuteur",
+      "keep_awake": "Garder l'écran allumé",
+      "keep_awake_hint": "À désactiver pour laisser l'ordinateur se mettre en veille pendant la lecture."
+    },
     "mute": "Couper le son",
     "unmute": "Rétablir le son",
     "decrease": "Diminuer",

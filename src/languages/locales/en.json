@@ -176,6 +176,7 @@
     "play_next": "Play next",
     "like": "Like",
     "unlike": "Unlike",
+    "like_failed": "Could not save the like. Retrying automatically.",
     "add_to_playlist": "Add to playlist",
     "remove_from_playlist": "Remove from playlist",
     "no_items": "No items yet",
@@ -516,6 +517,16 @@
     }
   },
   "player": {
+    "sleep_timer": {
+      "title": "Sleep timer",
+      "description": "Music stops when the timer ends, then the app closes.",
+      "minutes": "{count} min",
+      "start": "Start timer",
+      "remaining": "Time left",
+      "cancel": "Cancel timer",
+      "keep_awake": "Keep the screen awake",
+      "keep_awake_hint": "Turn off to let the computer sleep while music plays."
+    },
     "download_offline": "Download offline",
     "repeat_off": "Repeat: off",
     "repeat_all": "Repeat: all",

@@ -45,7 +45,7 @@ export function useOverlaySync() {
   const playbackRate = usePlayerStore((s) => s.playbackRate);
   const effectiveCover = useCoverSrc(currentTrack?.coverUrl);
   const isLiked = useIsTrackLiked(currentTrack?.id);
-  const toggleLike = useToggleTrackLike();
+  const { toggleLike } = useToggleTrackLike();
   const syncedLines = useLyricsStore((s) => s.syncedLines);
   const lyricsTrackId = useLyricsStore((s) => s.currentLyricsTrackId);
   const currentTrackId = currentTrack?.id;
@@ -154,21 +154,20 @@ export function useOverlaySync() {
           case "like":
             if (currentTrack) {
               const fromGlobal = Boolean(action.payload?.fromGlobalShortcut);
-              toggleLike(currentTrack.id, {
-                onSuccess: (liked) => {
-                  if (!fromGlobal) return;
-                  showToast(
-                    currentTrack.title || "Song",
-                    liked ? "checkmark" : "info",
-                    {
-                      id: `like-toast-${currentTrack.id}`,
-                      description: liked
-                        ? "Added to favorites"
-                        : "Removed from favorites",
-                    },
-                  );
-                },
-              });
+              const liked = !isLiked;
+              toggleLike(currentTrack.id);
+              if (fromGlobal) {
+                showToast(
+                  currentTrack.title || "Song",
+                  liked ? "checkmark" : "info",
+                  {
+                    id: `like-toast-${currentTrack.id}`,
+                    description: liked
+                      ? "Added to favorites"
+                      : "Removed from favorites",
+                  },
+                );
+              }
             }
             break;
           case "volumeUp":

@@ -61,3 +61,5 @@ scratch/
 # android shell build outputs
 android-mobile/.gradle/
 android-mobile/app/build/
+
+release/*.apk

@@ -9,7 +9,11 @@ import {
 } from "@/shared/ui";
 import { useWindowDrag } from "@/shared/hooks";
 import { useEffect } from "react";
-import { useAppIconSync, useHiddenStore } from "@/features/player";
+import {
+  useAppIconSync,
+  useHiddenStore,
+  useSleepTimerLifecycle,
+} from "@/features/player";
 import { I18nProvider } from "@/languages";
 import { useAuthStore } from "@/features/auth";
 import AuthLock from "./AuthLock";
@@ -64,6 +68,7 @@ function ThemeSync() {
 
 function TouchBarSync() {
   useTouchBarSync();
+  useSleepTimerLifecycle();
   return null;
 }
 

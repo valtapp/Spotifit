@@ -142,7 +142,7 @@ export function useTouchBarSync() {
   const syncedLines = useLyricsStore((s) => s.syncedLines);
   const offsetMs = useLyricsStore((s) => s.offsetMs);
   const isLiked = useIsTrackLiked(currentTrack?.id);
-  const toggleLike = useToggleTrackLike();
+  const { toggleLike } = useToggleTrackLike();
   const lastStateSentRef = useRef<string>("");
   const lastLinesSentRef = useRef<LyricLine[] | null>(null);
   const [syncRequestTick, setSyncRequestTick] = useState(0);

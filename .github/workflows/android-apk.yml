@@ -1,0 +1,164 @@
+name: Publish Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, for example 2.3.1
+        required: true
+      release:
+        description: Create the Android release on nartya-updates
+        type: boolean
+        default: true
+      tag:
+        description: Tag named in the download URL
+        required: false
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          path = "android-mobile/app/build.gradle"
+          text = open(path, encoding="utf-8").read()
+          version = os.environ["VERSION"]
+          parts = [int(part) for part in version.split(".")[:3]]
+          parts += [0] * (3 - len(parts))
+          code = parts[0] * 10000 + parts[1] * 100 + parts[2]
+          text = re.sub(r"versionCode \d+", f"versionCode {code}", text)
+          text = re.sub(r'versionName "[^"]*"', f'versionName "{version}"', text)
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+
+      - name: Build the web bundle
+        run: |
+          ./node_modules/.bin/vite build --config android-mobile/shell/vite.worker.config.ts
+          SPOTIFIT_MOBILE_SHELL=1 ./node_modules/.bin/vite build --base=./ --outDir dist-mobile
+          rm -rf android-mobile/app/src/main/assets/www
+          mkdir -p android-mobile/app/src/main/assets/www
+          cp -r dist-mobile/. android-mobile/app/src/main/assets/www/
+          cp android-mobile/shell/native-bridge.js android-mobile/app/src/main/assets/www/native-bridge.js
+          cp android-mobile/shell/dist/youtube-worker.js android-mobile/app/src/main/assets/www/youtube-worker.js
+          python3 - android-mobile/app/src/main/assets/www/index.html <<'PY'
+          import sys
+
+          path = sys.argv[1]
+          html = open(path, encoding="utf-8").read()
+          tags = '<script src="./native-bridge.js"></script>\n    <script src="./youtube-worker.js"></script>'
+          if "youtube-worker.js" not in html:
+              head = html.index("<head>") + len("<head>")
+              html = html[:head] + "\n    " + tags + html[head:]
+              open(path, "w", encoding="utf-8").write(html)
+          PY
+
+      - name: Build the APK
+        run: |
+          rm -f android-mobile/gradle.properties android-mobile/local.properties
+          printf 'android.useAndroidX=true\nandroid.nonTransitiveRClass=true\n' > android-mobile/gradle.properties
+          gradle -p android-mobile assembleDebug --no-daemon --console=plain
+
+      - name: Keep the APK
+        env:
+          VERSION: ${{ inputs.version }}
+        run: cp android-mobile/app/build/outputs/apk/debug/app-debug.apk "Spotifit-Android-${VERSION}.apk"
+
+      - name: Publish the release
+        if: inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: valtapp/nartya-updates
+          token: ${{ secrets.GH_TOKEN }}
+          tag_name: spotifit-android-v${{ inputs.version }}
+          name: Spotifit Android ${{ inputs.version }}
+          body: Correctif du bouton favoris et minuteur de sommeil avec fermeture de l'application.
+          files: Spotifit-Android-${{ inputs.version }}.apk
+          fail_on_unmatched_files: true
+          make_latest: "true"
+
+      - name: Write the manifest
+        env:
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"] or f"spotifit-android-v{version}"
+          name = f"Spotifit-Android-{version}.apk"
+          url = f"https://github.com/valtapp/nartya-updates/releases/download/{tag}/{name}"
+          size = round(os.path.getsize(name) / 1048576, 1)
+          notes = (
+              "Correctif du bouton favoris et minuteur de sommeil "
+              "avec fermeture de l'application."
+          )
+          headers = {
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "spotifit-release",
+          }
+          api = (
+              "https://api.github.com/repos/valtapp/nartya-updates"
+              "/contents/spotifit-release.json"
+          )
+          with urllib.request.urlopen(urllib.request.Request(api, headers=headers)) as res:
+              current = json.load(res)
+          manifest = json.loads(base64.b64decode(current["content"]))
+          manifest["version"] = version
+          manifest["androidUrl"] = url
+          manifest["androidSizeMb"] = size
+          manifest["notes"] = notes
+          payload = {
+              "message": f"Spotifit Android {version}",
+              "content": base64.b64encode(
+                  json.dumps(manifest, indent=2, ensure_ascii=False).encode()
+              ).decode(),
+              "sha": current["sha"],
+          }
+          put = urllib.request.Request(
+              api,
+              method="PUT",
+              headers={**headers, "Content-Type": "application/json"},
+              data=json.dumps(payload).encode(),
+          )
+          with urllib.request.urlopen(put) as res:
+              print("manifest updated", res.status)
+          PY

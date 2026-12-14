@@ -647,6 +647,11 @@ if (!gotTheLock) {
       mainWindow?.close();
     });
 
+    handleTrusted("system:sleep-hold", (_event, minutes: unknown) => {
+      if (typeof minutes !== "number" || !Number.isFinite(minutes)) return;
+      updateSleepBlocker.hold(minutes);
+    });
+
     handleTrusted("window:is-maximized", () => {
       return mainWindow?.isMaximized() ?? false;
     });

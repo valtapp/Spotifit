@@ -28,6 +28,7 @@ export {
 } from "./store/playerStore";
 export { useHiddenStore } from "./store/hiddenStore";
 export { usePlayerState } from "./hooks/usePlayerState";
+export { useSleepTimerLifecycle } from "./hooks/useSleepTimer";
 export { useAppIconSync } from "./hooks/useAppIconSync";
 export {
   useSongMenuItems,

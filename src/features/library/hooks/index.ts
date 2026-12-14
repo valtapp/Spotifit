@@ -26,5 +26,9 @@ export {
   useRemoveExternalItem,
   useLikeTrack,
   useUnlikeTrack,
-  useToggleTrackLike,
 } from "./useLibraryMutations";
+export {
+  useToggleTrackLike,
+  sendTrackLike,
+  useLikeWatcher,
+} from "./useTrackLike";

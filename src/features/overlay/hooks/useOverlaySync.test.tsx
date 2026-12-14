@@ -5,7 +5,7 @@ import type { Track } from "@/shared/types";
 
 vi.mock("@/features/library/hooks", () => ({
   useIsTrackLiked: () => false,
-  useToggleTrackLike: () => vi.fn(),
+  useToggleTrackLike: () => ({ toggleLike: vi.fn() }),
 }));
 
 vi.mock("@/entities/cover", () => ({

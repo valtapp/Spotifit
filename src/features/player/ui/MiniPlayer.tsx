@@ -18,12 +18,15 @@ import {
   LuCheck,
   LuDownload,
   LuLoaderCircle,
+  LuMoon,
 } from "react-icons/lu";
 import StatsForNerdsModal from "./StatsForNerdsModal";
 
 import { PlayerMorphIcon, ICON_PLAY, ICON_PAUSE } from "./morphPlayerIcons";
 
 import { usePlayerState } from "../hooks/usePlayerState";
+import { useSleepTimer } from "../hooks/useSleepTimer";
+import { SleepTimerDialog, formatSleepRemaining } from "./SleepTimerDialog";
 import { playerEngine } from "../engine/playerEngine";
 import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
 import { useTranslation } from "@/languages";
@@ -86,6 +89,8 @@ function MiniPlayer({
 
   const coverUrl = player.currentTrack?.coverUrl || "";
 
+  const sleepTimer = useSleepTimer();
+  const [sleepOpen, setSleepOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [speedPopupPlacement, setSpeedPopupPlacement] =
     useState<PopupPlacement>(NO_PLACEMENT);
@@ -97,6 +102,7 @@ function MiniPlayer({
   const speedToggleRef = useRef<HTMLButtonElement>(null);
   const eqPopupRef = useRef<HTMLDivElement>(null);
   const eqToggleRef = useRef<HTMLButtonElement>(null);
+  const likeButtonRef = useRef<HTMLButtonElement>(null);
 
   const currentTrack = player.currentTrack;
   const volumeLevel = toVolumeLevel(player.volume);
@@ -108,7 +114,7 @@ function MiniPlayer({
     : undefined;
   const hasTrackEqOverride = Boolean(activeTrackOverride?.eq);
   const hasTrackSpeedOverride = Boolean(activeTrackOverride?.speedPitch);
-  const toggleLike = useToggleTrackLike();
+  const { toggleLike } = useToggleTrackLike();
   const isDownloaded = useSavedTracksStore((s) =>
     Boolean(
       currentTrack?.id && s.tracks.some((tr) => tr.id === currentTrack.id),
@@ -142,10 +148,19 @@ function MiniPlayer({
     }
   }, [currentTrack, isLocal, isDownloaded, t]);
 
-  const handleLikeToggle = useCallback(() => {
-    if (!currentTrack) return;
-    toggleLike(currentTrack.id);
-  }, [currentTrack, toggleLike]);
+  const currentTrackId = currentTrack?.id;
+
+  useEffect(() => {
+    const button = likeButtonRef.current;
+    if (!button) return;
+    const onPointerDown = (event: PointerEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (currentTrackId) toggleLike(currentTrackId);
+    };
+    button.addEventListener("pointerdown", onPointerDown);
+    return () => button.removeEventListener("pointerdown", onPointerDown);
+  }, [currentTrackId, toggleLike]);
 
   const durationMs =
     player.durationMs > 0
@@ -418,15 +433,16 @@ function MiniPlayer({
             </div>
             {!isLocal && !phone && (
               <button
+                ref={likeButtonRef}
                 type="button"
-                aria-label={isLiked ? "Unlike" : "Like"}
+                aria-label={isLiked ? t("common.unlike") : t("common.like")}
+                aria-pressed={isLiked}
                 className={`${iconButtonClass} shrink-0 transition-colors duration-150 pointer-events-auto prevent-seek ${
                   isLiked
                     ? "text-accent-brand-text"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
                 onPointerDown={(e) => e.stopPropagation()}
-                onClick={handleLikeToggle}
                 style={{ cursor: "pointer" }}
               >
                 {isLiked ? <HeartFill size={20} /> : <HeartLine size={20} />}
@@ -710,6 +726,26 @@ function MiniPlayer({
               />
               <button
                 type="button"
+                aria-label={t("player.sleep_timer.title")}
+                title={
+                  sleepTimer.active
+                    ? `${t("player.sleep_timer.title")} · ${formatSleepRemaining(sleepTimer.remainingMs)}`
+                    : t("player.sleep_timer.title")
+                }
+                className={`${iconButtonClass} ${
+                  sleepTimer.active ? activeToggleClass : ""
+                }`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  setSpeedOpen(false);
+                  setEqOpen(false);
+                  setSleepOpen(true);
+                }}
+              >
+                <LuMoon size={18} />
+              </button>
+              <button
+                type="button"
                 aria-label={t("player.open_player")}
                 title={t("player.open_player")}
                 className={iconButtonClass}
@@ -729,6 +765,14 @@ function MiniPlayer({
       <StatsForNerdsModal
         open={statsOpen}
         onClose={() => setStatsOpen(false)}
+      />
+      <SleepTimerDialog
+        open={sleepOpen}
+        onOpenChange={setSleepOpen}
+        timer={sleepTimer}
+        remainingMs={sleepTimer.remainingMs}
+        keepAwake={sleepTimer.keepAwake}
+        onKeepAwakeChange={sleepTimer.setKeepAwake}
       />
     </div>
   );

@@ -21,7 +21,7 @@ export function FullscreenTrackInfo({ onClose }: FullscreenTrackInfoProps) {
 
   const isLocal = isLocalTrackId(track?.id);
   const isLiked = useIsTrackLiked(track?.id);
-  const toggleLike = useToggleTrackLike();
+  const { toggleLike } = useToggleTrackLike();
 
   const handleLikeToggle = useCallback(() => {
     if (!track) return;

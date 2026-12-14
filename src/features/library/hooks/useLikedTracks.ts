@@ -13,6 +13,12 @@ import {
 } from "@/shared/cache/libraryCache";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import type { Track } from "@/shared/types";
+import {
+  createLikeReconciliation,
+  forgetConfirmedLikes,
+  isLikeListStale,
+  snapshotsMatch,
+} from "./likeReconciliation";
 
 type LikedData = { tracks: Track[]; total: number };
 type LikedFetch = LikedData & { startEpoch: number };
@@ -38,6 +44,8 @@ const likeWaiters = new Map<
 >();
 const likeSettledEpoch = new Map<string, number>();
 let likeEpoch = 0;
+const reconciliation = createLikeReconciliation();
+let followUpReload = false;
 
 function sessionOwner(): string | null {
   const session = getAuthSession();
@@ -179,6 +187,51 @@ export function isTrackLikedNow(trackId: string): boolean {
   return serverData().tracks.some((t) => t.id === trackId);
 }
 
+function findKnownTrack(trackId: string): Track | undefined {
+  const player = usePlayerStore.getState();
+  if (player.currentTrack?.id === trackId) return player.currentTrack;
+  const fromQueue = player.queue.find((item) => item.id === trackId);
+  if (fromQueue) return fromQueue;
+  return serverData().tracks.find((item) => item.id === trackId);
+}
+
+function knownLikeSnapshot(): { total: number; firstIds: string[] } {
+  const tracks =
+    observedTracks.length > 0 ? observedTracks : serverData().tracks;
+  return {
+    total: tracks.length,
+    firstIds: tracks.slice(0, 5).map((t) => t.id),
+  };
+}
+
+function beginLikeSync(trackId: string, confirmed: boolean) {
+  if (syncingLikes.has(trackId)) return;
+  reconciliation.pending.add(trackId);
+  void syncTrackLike(trackId, confirmed);
+}
+
+function reloadIfListIsStale() {
+  const snapshot = knownLikeSnapshot();
+  if (
+    !isLikeListStale(reconciliation, snapshot, (id) =>
+      serverData().tracks.some((t) => t.id === id),
+    )
+  ) {
+    return;
+  }
+  if (followUpReload) return;
+  followUpReload = true;
+  const reloadNow = () => {
+    followUpReload = false;
+    void reload();
+  };
+  if (currentState()?.fetchStatus === "fetching") {
+    setTimeout(reloadNow, 1_500);
+  } else {
+    reloadNow();
+  }
+}
+
 function settleLikeWaiters(trackId: string, error?: unknown) {
   const waiters = likeWaiters.get(trackId) ?? [];
   likeWaiters.delete(trackId);
@@ -186,14 +239,6 @@ function settleLikeWaiters(trackId: string, error?: unknown) {
     if (error === undefined) waiter.resolve();
     else waiter.reject(error);
   }
-}
-
-function findKnownTrack(trackId: string): Track | undefined {
-  const player = usePlayerStore.getState();
-  if (player.currentTrack?.id === trackId) return player.currentTrack;
-  const fromQueue = player.queue.find((item) => item.id === trackId);
-  if (fromQueue) return fromQueue;
-  return serverData().tracks.find((item) => item.id === trackId);
 }
 
 async function syncTrackLike(trackId: string, confirmed: boolean) {
@@ -222,12 +267,17 @@ async function syncTrackLike(trackId: string, confirmed: boolean) {
   }
   desiredLikes.delete(trackId);
   syncingLikes.delete(trackId);
+  reconciliation.pending.delete(trackId);
   likeEpoch += 1;
   likeSettledEpoch.set(trackId, likeEpoch);
   optimisticOverrides.set(trackId, serverLiked);
+  reconciliation.wanted.set(trackId, serverLiked);
   emit();
   settleLikeWaiters(trackId, failure);
-  if (sent) refreshLibrary();
+  if (sent && failure === undefined) {
+    refreshLibrary();
+    reloadIfListIsStale();
+  }
 }
 
 export function setTrackLiked(trackId: string, liked: boolean): Promise<void> {
@@ -240,7 +290,7 @@ export function setTrackLiked(trackId: string, liked: boolean): Promise<void> {
   desiredLikes.set(trackId, liked);
   optimisticOverrides.set(trackId, liked);
   emit();
-  if (!syncingLikes.has(trackId)) void syncTrackLike(trackId, confirmed);
+  beginLikeSync(trackId, confirmed);
   return settled;
 }
 
@@ -281,6 +331,10 @@ export function applyOptimisticUnlike(trackId: string): () => void {
 function forgetLikes() {
   optimisticOverrides.clear();
   likeSettledEpoch.clear();
+  desiredLikes.clear();
+  reconciliation.seen.clear();
+  reconciliation.wanted.clear();
+  reconciliation.pending.clear();
   appliedFetch = undefined;
   queryClient.removeQueries({ queryKey: likedTrackKeys.all });
   emit();
@@ -324,6 +378,34 @@ export function likedTracksSnapshot(): {
     tracks: view.data.tracks,
     fromServer: Boolean(currentState()?.data),
   };
+}
+
+let observedTracks: Track[] = [];
+
+queryClient.getQueryCache().subscribe((event) => {
+  const key = event.query.queryKey;
+  if (key[0] !== LIBRARY_QUERY_ROOT || key[1] !== "likes") return;
+  const data = event.query.state.data as LikedFetch | undefined;
+  if (!data) return;
+  if (data !== appliedFetch && event.query.state.status === "success") {
+    const snapshot = {
+      total: data.total,
+      firstIds: data.tracks.slice(0, 5).map((t) => t.id),
+    };
+    const same = snapshotsMatch(knownLikeSnapshot(), snapshot);
+    if (!same) forgetConfirmedLikes(reconciliation, snapshot);
+    reconciliation.wanted.clear();
+  }
+  observedTracks = data.tracks;
+});
+
+export function retryStuckLikes(): void {
+  for (const [trackId, wanted] of reconciliation.wanted) {
+    if (syncingLikes.has(trackId) || desiredLikes.has(trackId)) continue;
+    if (isTrackLikedNow(trackId) === wanted) continue;
+    desiredLikes.set(trackId, wanted);
+    beginLikeSync(trackId, isTrackLikedNow(trackId));
+  }
 }
 
 export function useLikedTracks(_params?: { limit?: number; offset?: number }) {

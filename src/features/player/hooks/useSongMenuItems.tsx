@@ -84,7 +84,7 @@ export function useSongMenuItems(ctx: SongMenuContext): DropdownMenuItem[] {
 
   const { data: playlistsData } = usePlaylistsList();
 
-  const toggleLike = useToggleTrackLike();
+  const { toggleLike } = useToggleTrackLike();
 
   const liked = useIsTrackLiked(id);
 

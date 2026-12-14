@@ -10,7 +10,7 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("@/features/library/hooks", () => ({
   useIsTrackLiked: () => false,
-  useToggleTrackLike: () => vi.fn(),
+  useToggleTrackLike: () => ({ toggleLike: vi.fn() }),
 }));
 
 vi.mock("@/features/lyrics", async () => ({

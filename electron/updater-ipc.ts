@@ -9,7 +9,7 @@ import { handleTrusted } from "./ipc-guard.js";
 import { logger } from "./logger.js";
 
 const MANIFEST_URL =
-  "https://raw.githubusercontent.com/valtapp/nartya-updates/main/spotifit-release.json";
+  "https://valtapp.github.io/nartya-updates/spotifit-release.json";
 
 interface SpotifitManifest {
   version?: string;

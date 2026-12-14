@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { LockLine, MailLine } from "@mingcute/react";
 import { useTranslation } from "@/languages";
-import { useAuthStore } from "@/features/auth";
+import { GoogleAccountCard, useAuthStore } from "@/features/auth";
 import { SettingRow, SettingSection } from "../controls";
 import { AccountConfirmDialog } from "./AccountConfirmDialog";
 import { AccountDeleteDialog } from "./AccountDeleteDialog";
@@ -48,13 +48,16 @@ export function AccountTab({ searchQuery }: { searchQuery?: string }) {
 
   if (!user) {
     return (
-      <SettingSection>
-        <SettingRow
-          title={t("settings.profile.sign_in")}
-          description={t("settings.profile.not_signed_in")}
-          searchQuery={searchQuery}
-        />
-      </SettingSection>
+      <div className="flex flex-col gap-[22px]">
+        <GoogleAccountCard />
+        <SettingSection>
+          <SettingRow
+            title={t("settings.profile.sign_in")}
+            description={t("settings.profile.not_signed_in")}
+            searchQuery={searchQuery}
+          />
+        </SettingSection>
+      </div>
     );
   }
 
@@ -86,6 +89,7 @@ export function AccountTab({ searchQuery }: { searchQuery?: string }) {
   return (
     <div className="flex flex-col gap-[22px]">
       {!searchQuery?.trim() ? <AccountMiniProfile /> : null}
+      {!searchQuery?.trim() ? <GoogleAccountCard /> : null}
 
       <div className="flex flex-col gap-[8px]">
         <SettingSection label={t("settings.account.sign_in_title")}>

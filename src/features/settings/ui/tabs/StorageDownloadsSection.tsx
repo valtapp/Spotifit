@@ -3,6 +3,8 @@ import { HeartFill, Download2Line } from "@mingcute/react";
 import { ToggleSwitch } from "@/shared/ui";
 import { PresetPills } from "@/shared/ui/PresetPills";
 import { useTranslation } from "@/languages";
+import { cn } from "@/shared/lib/utils";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import { LocalFilesIcon, useLocalLibraryStore } from "@/features/library/local";
 import {
   SIGN_OUT_CHOICES,
@@ -52,6 +54,8 @@ export function StorageDownloadsSection({
   searchQuery?: string;
 }) {
   const { t } = useTranslation();
+  // the size pill and its switch share the line on a phone
+  const phone = isNativeShell();
   const enabled = useSavedTracksStore((state) => state.enabled);
   const limitBytes = useSavedTracksStore((state) => state.limitBytes);
   const status = useSavedTracksStore((state) => state.status);
@@ -129,8 +133,14 @@ export function StorageDownloadsSection({
         explained
         titleKey="settings.storage.categories.liked"
         searchQuery={searchQuery}
+        stack
         control={
-          <div className="flex items-center gap-[12px]">
+          <div
+            className={cn(
+              "flex items-center gap-[12px]",
+              phone && "w-full justify-between",
+            )}
+          >
             <StorageSizeAction
               bytes={likedBytes}
               actionLabel={t("settings.storage.remove")}
@@ -218,6 +228,7 @@ export function StorageDownloadsSection({
         explained
         titleKey="settings.storage.downloads_limit"
         searchQuery={searchQuery}
+        stack
         control={
           <PresetPills
             ariaLabel={t("settings.storage.downloads_limit")}
@@ -240,6 +251,7 @@ export function StorageDownloadsSection({
         explained
         titleKey="settings.storage.sign_out_choice"
         searchQuery={searchQuery}
+        stack
         control={
           <SegmentedControl<SignOutChoice>
             ariaLabel={t("settings.storage.sign_out_choice")}

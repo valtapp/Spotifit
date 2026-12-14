@@ -1,5 +1,11 @@
 import { useTranslation } from "@/languages";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import { useUpdaterStore } from "../store/updaterStore";
+import {
+  canInstallApks,
+  isMobileUpdaterAvailable,
+  openInstallPermissionSettings,
+} from "../mobile/mobileUpdater";
 
 /**
  * In-app update notification shown in Settings → About.
@@ -13,6 +19,10 @@ export default function UpdateNotificationCard() {
   const error = useUpdaterStore((state) => state.error);
   const startDownload = useUpdaterStore((state) => state.startDownload);
   const installUpdate = useUpdaterStore((state) => state.installUpdate);
+
+  // a phone installs through Android: the wording names the system installer
+  const phone = isNativeShell() && isMobileUpdaterAvailable();
+  const canInstall = phone ? canInstallApks() : true;
 
   if (!updateInfo || status === "idle" || status === "checking") return null;
 
@@ -39,8 +49,11 @@ export default function UpdateNotificationCard() {
         {failed
           ? `${t("updater.card_error") || "La mise à jour a échoué."} ${error ?? ""}`
           : ready
-            ? t("updater.card_ready_desc", { version }) ||
-              `Redémarre Spotifit pour installer la version ${version}.`
+            ? phone
+              ? t("updater.phone_ready_desc") ||
+                "L'installateur Android est ouvert. Confirme l'installation."
+              : t("updater.card_ready_desc", { version }) ||
+                `Redémarre Spotifit pour installer la version ${version}.`
             : status === "downloading"
               ? t("updater.card_downloading_desc", { version }) ||
                 `Téléchargement de ${version}…`
@@ -57,6 +70,17 @@ export default function UpdateNotificationCard() {
         </div>
       )}
 
+      {phone && !canInstall && !failed && (
+        <button
+          type="button"
+          onClick={openInstallPermissionSettings}
+          className="w-full cursor-pointer rounded-item border border-emerald-400/40 bg-transparent px-[12px] py-[8px] text-left text-label font-[500] text-text-secondary"
+        >
+          {t("updater.phone_permission") ||
+            "Autorise Spotifit à installer des applications."}
+        </button>
+      )}
+
       <div className="flex flex-wrap items-center gap-[8px]">
         {ready ? (
           <button
@@ -64,7 +88,9 @@ export default function UpdateNotificationCard() {
             onClick={() => void installUpdate()}
             className="flex h-[38px] items-center rounded-item border-0 bg-emerald-400 px-[16px] text-title font-[600] text-black transition-colors hover:bg-emerald-300"
           >
-            {t("updater.card_restart") || "Redémarrer et installer"}
+            {phone
+              ? t("updater.phone_install") || "Installer la mise à jour"
+              : t("updater.card_restart") || "Redémarrer et installer"}
           </button>
         ) : (
           <button

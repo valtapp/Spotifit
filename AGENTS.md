@@ -196,3 +196,24 @@ Read `src/features/player/README`-style comments in the engine files first, then
 4. `pnpm layers:check` passes if you moved or added imports between layers.
 5. Docs updated when data flow, storage, strings or commands changed.
 6. The final message says what you changed, what you ran, and what you could not check.
+
+---
+
+## 13. Cadre commun
+
+Rules shared by every app of the owner: Nartya, Spotifit, CapCat and DiscoCord.
+
+1. **Accounts.** One Supabase project serves the four apps: reference `fjhkgsmxvecnxoocdnbk`, region `eu-west-1`. The connection goes through Supabase Auth.
+2. **Google sign-in.** The Google provider is enabled in that project. The app calls `signInWithOAuth({ provider: 'google' })`. Google credentials never go in the code, in a repository or in a message.
+3. **User data.** Profiles, favorites, lists, progress and settings live in Supabase, protected by the access rules, one row per user through `auth.uid()`. Nothing goes in a public repository.
+4. **Return address.** Each app declares its own return address in Supabase, under Authentication then URL Configuration. The single Google address is `https://fjhkgsmxvecnxoocdnbk.supabase.co/auth/v1/callback`.
+5. **Downloads.** One site serves every app: <https://valtapp.github.io/nartya-updates/>. The version files sit at the root of `valtapp/nartya-updates`: `android-release.json`, `spotifit-release.json`, `capcat-release.json`, `discocord-release.json`. Each publication updates the right file with the version, the URL, the exact size in bytes, the sha256, the date and the notes.
+
+Spotifit return addresses:
+
+| Shell | Page the app loads | Return address to declare |
+| --- | --- | --- |
+| Android | `https://appassets.androidplatform.net/assets/www/index.html` | `https://appassets.androidplatform.net/**` |
+| Desktop | a local `file://` page (`loadFile` of `dist/index.html`) | none is usable: Supabase cannot redirect to `file://`; the desktop signs in through the Spotifit API `api.tryliner.fun` |
+
+Spotifit reads its version from `https://valtapp.github.io/nartya-updates/spotifit-release.json` on both shells: the Android bridge first, the desktop main process through its manifest reader. The Android bridge keeps the older `spotifit-download` page as a fallback only. Do not hardcode another address.

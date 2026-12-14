@@ -4,6 +4,9 @@ import { handleLocalGuestRequest } from "../localGuestBackend";
 
 const inFlightGets = new Map<string, Promise<unknown>>();
 
+// the charts are public: a guest reads them from the api, not from a local search
+const PUBLIC_ROUTE = /^\/v1\/charts\//;
+
 function sharable(input: RequestInput): boolean {
   return (
     input.method === "GET" &&
@@ -15,7 +18,11 @@ function sharable(input: RequestInput): boolean {
 
 export function request(input: RequestInput): Promise<unknown> {
   // Spotifit local guest mode: handle /v1/* locally without requiring a cloud account
-  if (!getAuthSession() && !input.path.startsWith("/v1/auth/")) {
+  if (
+    !getAuthSession() &&
+    !input.path.startsWith("/v1/auth/") &&
+    !PUBLIC_ROUTE.test(input.path)
+  ) {
     return handleLocalGuestRequest(input);
   }
   if (!sharable(input)) return executeRequest(input);

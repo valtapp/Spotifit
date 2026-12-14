@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuthStore } from "@/features/auth/store/authStore";
+import { useAccountBootstrap, useAuthStore } from "@/features/auth";
 import { getAuthSession, subscribeAuthSession } from "@/shared/api";
 import AppFrame from "@/app/layout/AppFrame";
 import { MobileUpdateNotice } from "@/features/updater";
@@ -12,6 +12,7 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((state) => state.status);
   const initialize = useAuthStore((state) => state.initialize);
   const { isEdgeToEdge } = useWindowState();
+  useAccountBootstrap();
 
   useEffect(() => {
     void initialize();

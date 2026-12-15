@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
@@ -53,6 +54,8 @@ public class MediaPlaybackService extends Service {
     private static final String TAG = "SpotifitMedia";
     private static final String CHANNEL_ID = "spotifit_playback";
     private static final int NOTIFICATION_ID = 4211;
+    private static final long HEARTBEAT_MS = 1000;
+    private static final String WAKE_LOCK_TAG = "SpotifitMedia:playback";
 
     private static final String ACTION_UPDATE = "app.spotifit.mobile.media.UPDATE";
     public static final String ACTION_PLAY = "app.spotifit.mobile.media.PLAY";
@@ -62,6 +65,7 @@ public class MediaPlaybackService extends Service {
     public static final String ACTION_PREVIOUS = "app.spotifit.mobile.media.PREVIOUS";
 
     private static volatile CommandSink sink;
+    private static volatile Runnable pulseSink;
     private static volatile MediaPlaybackService instance;
 
     private MediaSession session;
@@ -77,14 +81,36 @@ public class MediaPlaybackService extends Service {
     private long positionMs = 0;
     private Bitmap artwork;
     private boolean foreground = false;
+    private boolean heartbeatRunning = false;
+    private PowerManager.WakeLock wakeLock;
+    private final Runnable heartbeat = new Runnable() {
+        @Override
+        public void run() {
+            if (!playing) {
+                heartbeatRunning = false;
+                return;
+            }
+            MediaPlaybackService.dispatchPulse();
+            main.postDelayed(this, HEARTBEAT_MS);
+        }
+    };
 
     public static void setCommandSink(CommandSink target) {
         sink = target;
     }
 
+    public static void setPulseSink(Runnable target) {
+        pulseSink = target;
+    }
+
     public static void dispatch(String command) {
         CommandSink target = sink;
         if (target != null) target.run(command);
+    }
+
+    public static void dispatchPulse() {
+        Runnable target = pulseSink;
+        if (target != null) target.run();
     }
 
     /** Called by the bridge with the latest state of the web player. */
@@ -206,6 +232,8 @@ public class MediaPlaybackService extends Service {
     @Override
     public void onDestroy() {
         foreground = false;
+        setHeartbeat(false);
+        updateWakeLock(false);
         if (session != null) {
             try {
                 session.setActive(false);
@@ -226,6 +254,8 @@ public class MediaPlaybackService extends Service {
         playing = state.playing;
         durationMs = Math.max(0, state.durationMs);
         positionMs = Math.max(0, state.positionMs);
+        setHeartbeat(playing);
+        updateWakeLock(playing);
         loadArtwork(state.artworkUrl == null ? "" : state.artworkUrl);
         if (session != null && !session.isActive()) session.setActive(true);
         pushMediaState();
@@ -240,6 +270,8 @@ public class MediaPlaybackService extends Service {
 
     private void shutdown() {
         foreground = false;
+        setHeartbeat(false);
+        updateWakeLock(false);
         try {
             if (Build.VERSION.SDK_INT >= 24) {
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -265,6 +297,33 @@ public class MediaPlaybackService extends Service {
                     NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
             startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
+    private void setHeartbeat(boolean run) {
+        if (run == heartbeatRunning) return;
+        heartbeatRunning = run;
+        main.removeCallbacks(heartbeat);
+        if (run) main.postDelayed(heartbeat, HEARTBEAT_MS);
+    }
+
+    private void updateWakeLock(boolean hold) {
+        try {
+            if (hold) {
+                if (wakeLock == null) {
+                    PowerManager manager =
+                            (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (manager == null) return;
+                    wakeLock = manager.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG);
+                    wakeLock.setReferenceCounted(false);
+                }
+                if (!wakeLock.isHeld()) wakeLock.acquire();
+            } else if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "the playback wake lock did not change", error);
         }
     }
 

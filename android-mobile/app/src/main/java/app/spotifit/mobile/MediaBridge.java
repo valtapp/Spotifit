@@ -21,6 +21,14 @@ public class MediaBridge {
         this.activity = activity;
         this.webView = webView;
         MediaPlaybackService.setCommandSink(this::sendCommand);
+        MediaPlaybackService.setPulseSink(this::sendPulse);
+    }
+
+    private void sendPulse() {
+        final WebView view = webView;
+        if (view == null) return;
+        view.post(() -> view.evaluateJavascript(
+                "window.__spotifitMediaPulse && window.__spotifitMediaPulse()", null));
     }
 
     private void sendCommand(String command) {
@@ -62,5 +70,6 @@ public class MediaBridge {
 
     void detach() {
         MediaPlaybackService.setCommandSink(null);
+        MediaPlaybackService.setPulseSink(null);
     }
 }

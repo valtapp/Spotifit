@@ -16,6 +16,17 @@ export type AccountStatus = "idle" | "opening" | "signed-in" | "error";
 
 type Pending = { verifier: string; state: string };
 
+let initializePromise: Promise<void> | null = null;
+let completing = false;
+
+// GoTrue answers 400, not 401, when a refresh token is revoked or expired.
+const DEAD_SESSION_CODES = new Set([
+  "refresh_token_not_found",
+  "refresh_token_already_used",
+  "invalid_grant",
+  "session_not_found",
+]);
+
 /** The real text of a failure: the http status, the api code, then its message. */
 function errorText(err: unknown): string {
   const error = err as {
@@ -36,8 +47,11 @@ function errorText(err: unknown): string {
 }
 
 function isExpiredSession(err: unknown): boolean {
-  const status = (err as { status?: unknown } | null)?.status;
-  return status === 401 || status === 403;
+  const error = err as { status?: unknown; code?: unknown } | null;
+  const status = error?.status;
+  if (status === 401 || status === 403) return true;
+  const code = typeof error?.code === "string" ? error.code : "";
+  return status === 400 && DEAD_SESSION_CODES.has(code);
 }
 
 function readPending(): Pending | null {
@@ -112,37 +126,57 @@ export const useAccountStore = create<State>((set, get) => ({
   hydrated: false,
   user: null,
   error: null,
-  initialize: async () => {
-    const stored = readSession();
-    if (!stored) {
-      set({ status: "idle", user: null, hydrated: true });
-      return;
-    }
-    set({ status: "signed-in", user: userFromSession(stored) });
-    if (stored.expires_at - 60 > Date.now() / 1000) {
-      set({ hydrated: true });
-      return;
-    }
-    try {
-      const next = await refresh(stored);
-      writeSession(next);
-      set({
-        status: "signed-in",
-        user: userFromSession(next),
-        hydrated: true,
-      });
-    } catch (err) {
-      writeSession(null);
-      set({
-        status: "idle",
-        user: null,
-        hydrated: true,
-        error: isExpiredSession(err) ? errorText(err) : null,
-      });
-    }
+  initialize: () => {
+    if (initializePromise) return initializePromise;
+    initializePromise = (async () => {
+      const stored = readSession();
+      if (!stored) {
+        set({ status: "idle", user: null, hydrated: true });
+        return;
+      }
+      set({ status: "signed-in", user: userFromSession(stored) });
+      if (stored.expires_at - 60 > Date.now() / 1000) {
+        set({ hydrated: true });
+        return;
+      }
+      try {
+        const next = await refresh(stored);
+        writeSession(next);
+        set({
+          status: "signed-in",
+          user: userFromSession(next),
+          hydrated: true,
+        });
+      } catch (err) {
+        if (isExpiredSession(err)) {
+          writeSession(null);
+          set({
+            status: "idle",
+            user: null,
+            hydrated: true,
+            error: errorText(err),
+          });
+          return;
+        }
+        // a network or server failure must not sign the user out
+        set({
+          status: "signed-in",
+          user: userFromSession(stored),
+          hydrated: true,
+          error: null,
+        });
+      }
+    })().finally(() => {
+      initializePromise = null;
+    });
+    return initializePromise;
   },
   signIn: async () => {
     set({ status: "opening", error: null });
+    // the user may close the browser: do not leave the button disabled forever
+    globalThis.setTimeout(() => {
+      if (get().status === "opening") set({ status: "idle" });
+    }, 120_000);
     try {
       const verifier = createVerifier();
       const state = createState();
@@ -154,13 +188,14 @@ export const useAccountStore = create<State>((set, get) => ({
     }
   },
   complete: async (url) => {
-    if (get().status === "signed-in") return;
+    if (get().status === "signed-in" || completing) return;
     const pending = readPending();
     const code = callbackCode(url);
     if (!pending || !code) {
       set({ status: "error", error: "google_callback_failed" });
       return;
     }
+    completing = true;
     try {
       const session = await exchange(code, pending.verifier);
       clearPending();
@@ -176,6 +211,8 @@ export const useAccountStore = create<State>((set, get) => ({
     } catch (err) {
       clearPending();
       set({ status: "error", error: errorText(err) });
+    } finally {
+      completing = false;
     }
   },
   signOut: async () => {

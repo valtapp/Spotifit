@@ -53,6 +53,7 @@ export class PlayerRuntime {
   private activeBlobUrl: string | null = null;
   private releaseActiveStream: (() => void) | null = null;
   private attachedTrackId: string | null = null;
+  private handledEndTrackId: string | null = null;
   private attachedFromLiner = false;
   private preloadingTrackId: string | null = null;
   private preloadingPromise: Promise<void> | null = null;
@@ -152,6 +153,7 @@ export class PlayerRuntime {
     audioEl.addEventListener("timeupdate", () => {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
+      if (this.attachedTrackId !== this.currentTrackId) return;
       if (usePlayerStore.getState().status === "loading") return;
       if (Number.isNaN(audioEl.currentTime)) return;
 
@@ -169,6 +171,7 @@ export class PlayerRuntime {
     audioEl.addEventListener("durationchange", () => {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
+      if (this.attachedTrackId !== this.currentTrackId) return;
       if (Number.isNaN(audioEl.duration) || audioEl.duration <= 0) return;
 
       usePlayerStore
@@ -217,10 +220,18 @@ export class PlayerRuntime {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
       if (this.attachedTrackId !== this.currentTrackId) return;
+      // a late second "ended" for the same track must not skip two songs
+      if (this.handledEndTrackId === this.currentTrackId) return;
 
       const duration = audioEl.duration;
       const currentTime = audioEl.currentTime;
-      if (duration > 0 && currentTime >= Math.max(0, duration - 1.5)) {
+      const reachedEnd =
+        audioEl.ended ||
+        (Number.isFinite(duration) &&
+          duration > 0 &&
+          currentTime >= Math.max(0, duration - 1.5));
+      if (reachedEnd) {
+        this.handledEndTrackId = this.currentTrackId;
         log("cyan", "audio", "ended — skipping to next");
         this.onEnded?.();
         const state = usePlayerStore.getState();
@@ -244,6 +255,8 @@ export class PlayerRuntime {
     audioEl.addEventListener("pause", () => {
       if (this.isResetting || audioEl !== this.audio) return;
       log("cyan", "audio", "paused");
+      // natural end fires pause before ended: never flip the next track to paused
+      if (!audioEl.paused || audioEl.ended) return;
       const st = usePlayerStore.getState().status;
       if (st === "playing") {
         usePlayerStore.getState().setStatus("paused");
@@ -498,6 +511,7 @@ export class PlayerRuntime {
     this.audio.src = url;
     this.activeBlobUrl = isBlob ? url : null;
     this.attachedTrackId = trackId;
+    this.handledEndTrackId = null;
     this.attachedFromLiner = false;
     if (previousBlob && previousBlob !== url) URL.revokeObjectURL(previousBlob);
   }
@@ -613,15 +627,6 @@ export class PlayerRuntime {
       this.recoveryHoldUntilMs = null;
     }
 
-    if (this.preloadingTrackId === track.id && this.preloadingPromise) {
-      await this.preloadingPromise;
-    } else if (this.preloadingTrackId && this.preloadingTrackId !== track.id) {
-      this.preloadAbortController?.abort();
-      this.preloadAbortController = null;
-      this.preloadingTrackId = null;
-      this.preloadingPromise = null;
-    }
-
     this.loadAbortController?.abort();
     const controller = new AbortController();
     this.loadAbortController = controller;
@@ -642,6 +647,18 @@ export class PlayerRuntime {
     this.pauseForTransition();
 
     try {
+      // wait for the preload of this same track, but a newer load or a pause
+      // may happen during the wait: that newer action must win
+      if (this.preloadingTrackId === track.id && this.preloadingPromise) {
+        await this.preloadingPromise;
+      } else if (this.preloadingTrackId && this.preloadingTrackId !== track.id) {
+        this.preloadAbortController?.abort();
+        this.preloadAbortController = null;
+        this.preloadingTrackId = null;
+        this.preloadingPromise = null;
+      }
+      if (epoch !== this.loadEpoch || controller.signal.aborted) return;
+
       const cachedAudio =
         bypassCache || isSavedTrack(track.id)
           ? null

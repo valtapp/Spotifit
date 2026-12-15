@@ -215,8 +215,10 @@ public class UpdateBridge {
         }
 
         boolean ok = status == PackageInstaller.STATUS_SUCCESS;
-        String payload = installEvent(ok, code, message == null ? "" : message);
         UpdateBridge active = ACTIVE.get();
+        String payload = installEvent(
+                ok, code, message == null ? "" : message,
+                active == null ? "" : active.remoteVersion);
         if (active != null) active.emitRaw(payload);
 
         if (!ok) {
@@ -229,9 +231,31 @@ public class UpdateBridge {
         SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final String pending = prefs.getString(PENDING_RESULT, null);
         if (pending == null) return;
-        prefs.edit().remove(PENDING_RESULT).apply();
-        // the page needs a moment before it can take the event
-        main.postDelayed(() -> emitRaw(pending), 4000);
+        deliverPending(pending, 0);
+    }
+
+    /**
+     * The page needs a moment before it can take the event. The saved result
+     * stays in the preferences until the page really has its listener, so a
+     * slow cold start does not lose the failure.
+     */
+    private void deliverPending(final String payload, final int attempt) {
+        if (attempt > 15) return;
+        main.postDelayed(() -> {
+            WebView view = webView;
+            if (view == null) return;
+            view.evaluateJavascript(
+                    "(function(){return typeof window.__spotifitUpdaterEvent === 'function'})()",
+                    value -> {
+                        if (value != null && value.contains("true")) {
+                            emitRaw(payload);
+                            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                                    .edit().remove(PENDING_RESULT).apply();
+                        } else {
+                            deliverPending(payload, attempt + 1);
+                        }
+                    });
+        }, attempt == 0 ? 4000 : 2000);
     }
 
     private void emit(JSONObject event) {
@@ -267,18 +291,20 @@ public class UpdateBridge {
     }
 
     private void emitInstall(boolean ok, String code, String message) {
-        String payload = installEvent(ok, code, message);
+        String payload = installEvent(ok, code, message, remoteVersion);
         if (!ok) savePendingResult(activity, payload);
         emitRaw(payload);
     }
 
-    private static String installEvent(boolean ok, String code, String message) {
+    private static String installEvent(
+            boolean ok, String code, String message, String version) {
         try {
             JSONObject event = new JSONObject();
             event.put("type", "install");
             event.put("ok", ok);
             event.put("code", code);
             event.put("message", message == null ? "" : message);
+            event.put("version", version == null ? "" : version);
             return event.toString();
         } catch (Exception error) {
             return "{\"type\":\"install\",\"ok\":false,\"code\":\"INSTALL_FAILED\"}";

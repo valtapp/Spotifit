@@ -137,7 +137,15 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
         error: null,
       });
       const res = await downloadAndInstallMobile();
-      if (res && !res.ok) {
+      if (!res) {
+        // no answer in time: say so instead of staying on "downloading" forever
+        set({
+          status: "error",
+          error: "UPDATE_TIMEOUT · the Android updater did not answer",
+        });
+        return;
+      }
+      if (!res.ok) {
         set({
           status: "error",
           error: installErrorText(res.code, res.message),
@@ -226,9 +234,16 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
         if (event.ok) {
           set({ status: "downloaded", error: null });
         } else {
+          const known = get().updateInfo;
+          const info =
+            known ??
+            (event.version
+              ? { version: event.version, releaseNotes: "" }
+              : null);
           set({
             status: "error",
             error: installErrorText(event.code, event.message),
+            ...(info ? { updateInfo: info } : {}),
           });
         }
       }

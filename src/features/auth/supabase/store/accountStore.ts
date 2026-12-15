@@ -5,9 +5,13 @@ import {
   type AccountSession,
   type AccountUser,
 } from "../lib/config";
-import { authorizeUrl, openInBrowser } from "../lib/browser";
+import {
+  authorizeUrl,
+  authRedirectUrl,
+  openInBrowser,
+} from "../lib/browser";
 import { createChallenge, createState, createVerifier } from "../lib/pkce";
-import { callbackCode } from "../lib/callback";
+import { callbackCode, callbackError } from "../lib/callback";
 import { supabaseFetch } from "../lib/rest";
 import { readSession, userFromSession, writeSession } from "../lib/session";
 import { syncAccount } from "../lib/profileSync";
@@ -182,7 +186,10 @@ export const useAccountStore = create<State>((set, get) => ({
       const state = createState();
       const challenge = await createChallenge(verifier);
       localStorage.setItem(PENDING_KEY, JSON.stringify({ verifier, state }));
-      openInBrowser(authorizeUrl(AUTH_REDIRECT_URL, challenge, state));
+      // desktop returns through a local 127.0.0.1 server, Android through the
+      // spotifit:// deep link; the other one stays as the fallback
+      const redirectTo = await authRedirectUrl(AUTH_REDIRECT_URL);
+      openInBrowser(authorizeUrl(redirectTo, challenge, state));
     } catch (err) {
       set({ status: "error", error: errorText(err) });
     }
@@ -191,8 +198,15 @@ export const useAccountStore = create<State>((set, get) => ({
     if (get().status === "signed-in" || completing) return;
     const pending = readPending();
     const code = callbackCode(url);
-    if (!pending || !code) {
+    if (!pending) {
       set({ status: "error", error: "google_callback_failed" });
+      return;
+    }
+    if (!code) {
+      set({
+        status: "error",
+        error: callbackError(url) || "google_callback_failed",
+      });
       return;
     }
     completing = true;

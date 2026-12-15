@@ -6,6 +6,22 @@ function nativeBridge(): { openUrl?: (url: string) => void } | undefined {
   ).SpotifitAuth;
 }
 
+export async function authRedirectUrl(fallback: string): Promise<string> {
+  const electron = (
+    window as unknown as {
+      linerElectron?: { authCallbackUrl?: () => Promise<string | null> };
+    }
+  ).linerElectron;
+  if (typeof electron?.authCallbackUrl !== "function") return fallback;
+  try {
+    const url = await electron.authCallbackUrl();
+    if (url && /^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(url)) return url;
+  } catch {
+    // no local server: the deep link stays as the fallback
+  }
+  return fallback;
+}
+
 export function openInBrowser(url: string): void {
   const bridge = nativeBridge();
   if (bridge?.openUrl) {

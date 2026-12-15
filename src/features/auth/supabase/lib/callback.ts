@@ -52,12 +52,37 @@ export function onAuthCallback(handler: Handler): () => void {
   };
 }
 
-export function callbackCode(url: string): string | null {
+export function isAuthCallbackUrl(raw: string): boolean {
   try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "spotifit:") return null;
-    if (!parsed.hostname.includes("auth-callback")) return null;
-    return parsed.searchParams.get("code");
+    const parsed = new URL(raw);
+    if (parsed.protocol === "spotifit:") {
+      return parsed.hostname.toLowerCase().includes("auth-callback");
+    }
+    return (
+      parsed.protocol === "http:" &&
+      parsed.hostname === "127.0.0.1" &&
+      parsed.pathname === "/callback"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function callbackCode(url: string): string | null {
+  if (!isAuthCallbackUrl(url)) return null;
+  try {
+    return new URL(url).searchParams.get("code");
+  } catch {
+    return null;
+  }
+}
+
+/** The provider error text when the sign-in did not give a code. */
+export function callbackError(url: string): string | null {
+  if (!isAuthCallbackUrl(url)) return null;
+  try {
+    const params = new URL(url).searchParams;
+    return params.get("error_description") || params.get("error");
   } catch {
     return null;
   }

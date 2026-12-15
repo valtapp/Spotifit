@@ -3,6 +3,9 @@
 // entity types, opaque catalog tokens only.
 export const DEEP_LINK_SCHEME = "liner";
 
+/** the scheme the browser hands back after the Google sign-in */
+export const AUTH_SCHEME = "spotifit";
+
 const DEEP_LINK_IDS: Record<string, RegExp> = {
   // Artist navigation also supports display-name fallbacks when a track has no
   // channel id. Keep those bounded and free of control characters; the value

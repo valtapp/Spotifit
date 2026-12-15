@@ -38,7 +38,7 @@ export default function MobileUpdateNotice() {
   if (!phone || hidden || !updateInfo) return null;
   if (status === "idle" || status === "checking") return null;
 
-  const version = `v${updateInfo.version}`;
+  const version = updateInfo.version ? `v${updateInfo.version}` : "";
   const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
   const failed = status === "error";
   const downloading = status === "downloading";
@@ -73,9 +73,11 @@ export default function MobileUpdateNotice() {
                 ? t("updater.error_title") || "Échec de la mise à jour"
                 : t("updater.card_title") || "Mise à jour disponible"}
           </span>
-          <span className="shrink-0 rounded-full bg-fill-hover px-[8px] py-[1px] text-[12px] font-[600] text-text-primary">
-            {version}
-          </span>
+          {version ? (
+            <span className="shrink-0 rounded-full bg-fill-hover px-[8px] py-[1px] text-[12px] font-[600] text-text-primary">
+              {version}
+            </span>
+          ) : null}
           <button
             type="button"
             aria-label={t("common.close") || "Fermer"}

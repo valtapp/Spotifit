@@ -5,7 +5,7 @@
  */
 
 export const RELEASE_JSON_URL =
-  "https://valtapp.github.io/spotifit-download/spotifit-release.json";
+  "https://valtapp.github.io/nartya-updates/spotifit-release.json";
 
 export interface MobileUpdaterBridge {
   installedVersion?: () => string;
@@ -35,6 +35,7 @@ export interface MobileInstallResult {
   ok: boolean;
   code?: string;
   message?: string;
+  version?: string;
 }
 
 export type MobileUpdaterEvent =
@@ -136,7 +137,8 @@ export async function checkMobileUpdate(): Promise<CheckEvent | null> {
 export async function downloadAndInstallMobile(): Promise<InstallEvent | null> {
   const bridge = getMobileUpdater();
   if (!bridge?.downloadAndInstall) return null;
-  const answer = nextEvent<InstallEvent>("install", 120_000);
+  // a 7 MB APK on a slow network needs more than two minutes
+  const answer = nextEvent<InstallEvent>("install", 300_000);
   bridge.downloadAndInstall();
   return answer;
 }

@@ -2,11 +2,8 @@ import { useState, useEffect } from "react";
 import { useToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { APP_VERSION } from "@/shared/config/version";
-import {
-  checkMobileUpdate,
-  isMobileUpdaterAvailable,
-  useUpdaterStore,
-} from "@/features/updater";
+import { useUpdaterStore } from "@/features/updater";
+import { describeApiError } from "@/shared/api/apiError";
 
 export function useAboutAppVersion() {
   const { t } = useTranslation();
@@ -30,37 +27,21 @@ export function useAboutAppVersion() {
     if (checkingUpdate) return;
     setCheckingUpdate(true);
     try {
-      if (isMobileUpdaterAvailable()) {
-        // Android answers with the published release file
-        const result = await checkMobileUpdate();
-        if (result?.available) {
-          useUpdaterStore.getState().openDialog();
-        } else if (result?.error) {
-          toast(`${result.code ?? "CHECK_FAILED"} · ${result.error}`, "error");
-        } else {
-          toast(
-            t("settings.about.latest_version_toast", { version: appVersion }),
-            "info",
-          );
-        }
+      // one path for the desktop and the phone: the store knows both updaters
+      await useUpdaterStore.getState().checkForUpdates();
+      const { status, updateInfo, error } = useUpdaterStore.getState();
+      if (status === "available" && updateInfo) {
+        useUpdaterStore.getState().openDialog();
+      } else if (status === "error" && error) {
+        toast(error, "error");
       } else {
-        await useUpdaterStore.getState().checkForUpdates();
-        const status = useUpdaterStore.getState().status;
-        const updateInfo = useUpdaterStore.getState().updateInfo;
-        if (status === "available" && updateInfo) {
-          useUpdaterStore.getState().openDialog();
-        } else {
-          toast(
-            t("settings.about.latest_version_toast", { version: appVersion }),
-            "info",
-          );
-        }
+        toast(
+          t("settings.about.latest_version_toast", { version: appVersion }),
+          "info",
+        );
       }
-    } catch {
-      toast(
-        t("settings.about.latest_version_toast", { version: appVersion }),
-        "info",
-      );
+    } catch (err) {
+      toast(describeApiError(err), "error");
     } finally {
       setCheckingUpdate(false);
       const now = new Date();

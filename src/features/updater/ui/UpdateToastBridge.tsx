@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { useUpdaterStore } from "../store/updaterStore";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 
 export default function UpdateToastBridge() {
   const { toast, dismiss } = useToast();
@@ -16,23 +17,28 @@ export default function UpdateToastBridge() {
   const initUpdaterListeners = useUpdaterStore(
     (state) => state.initUpdaterListeners,
   );
+  // the phone has its own banner and installer: no desktop toast there
+  const phone = isNativeShell();
 
   // initialize ipc listeners from electron main process
   useEffect(() => {
+    if (phone) return;
     const cleanup = initUpdaterListeners();
     return cleanup;
-  }, [initUpdaterListeners]);
+  }, [initUpdaterListeners, phone]);
 
   // the main process answers 4s after launch, the listener may not be ready
   // yet: ask again here so a new release shows up by itself
   useEffect(() => {
+    if (phone) return;
     const timer = setTimeout(() => {
       void useUpdaterStore.getState().checkForUpdates();
     }, 10_000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [phone]);
 
   useEffect(() => {
+    if (phone) return;
     const TOAST_ID = "app-update-card";
 
     if (status === "downloading") {
@@ -98,6 +104,7 @@ export default function UpdateToastBridge() {
     t,
     installUpdate,
     reset,
+    phone,
   ]);
 
   return null;

@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { playerEngine, usePlayerStore } from "./playerEngine";
 import { playerRuntime } from "./playerRuntime";
+import { useSleepTimerStore } from "../store/sleepTimerStore";
 import type { Track } from "@/shared/types";
 
 const mockTrack = (id: string, title: string, durationMs = 180000): Track => ({
@@ -126,6 +127,33 @@ describe("Player State Machine", () => {
     expect(resumeSpy).not.toHaveBeenCalled();
     expect(usePlayerStore.getState().status).toBe("idle");
     resumeSpy.mockRestore();
+  });
+
+  it("stops on the finished track when the sleep timer is armed for the end of this track", async () => {
+    const tracks = [mockTrack("1", "Track 1"), mockTrack("2", "Track 2")];
+    await playerEngine.playTrack(tracks[0], tracks);
+    useSleepTimerStore.getState().startEndOfTrack("1");
+
+    await playerEngine.skipNext(true);
+
+    const state = usePlayerStore.getState();
+    expect(state.currentTrack?.id).toBe("1");
+    expect(state.status).toBe("paused");
+    expect(useSleepTimerStore.getState().mode).toBe("off");
+    await playerEngine.skipNext(true);
+    expect(usePlayerStore.getState().currentTrack?.id).toBe("2");
+  });
+
+  it("a manual skip still advances even when an end-of-track timer is armed on the previous track", async () => {
+    const tracks = [mockTrack("1", "Track 1"), mockTrack("2", "Track 2")];
+    await playerEngine.playTrack(tracks[0], tracks);
+    useSleepTimerStore.getState().startEndOfTrack("1");
+
+    await playerEngine.skipNext();
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe("2");
+    expect(usePlayerStore.getState().status).toBe("loading");
+    useSleepTimerStore.getState().cancel();
   });
 
   it("restarts track when skipPrevious is called after 3 seconds", async () => {

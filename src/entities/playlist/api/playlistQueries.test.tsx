@@ -104,6 +104,8 @@ beforeEach(() => {
   auth.session = { accessToken: "test-token", user: { id: "u1" } };
   queryClient.clear();
   localStorage.clear();
+  // a real session change always notifies the listeners
+  auth.listeners.forEach((listener) => listener());
 });
 
 const flush = () =>
@@ -469,8 +471,32 @@ describe("usePlaylistsList and the session", () => {
     });
 
     expect(state?.data.playlists).toHaveLength(0);
-    expect(localStorage.getItem("liner_playlists_list_v1")).toBeNull();
+    const saved = JSON.parse(
+      localStorage.getItem("liner_playlists_list_v1") ?? "{}",
+    );
+    expect(saved.userId).not.toBe("u1");
     expect(queryClient.getQueryData(playlistKeys.list("u1"))).toBeUndefined();
+    act(() => root.unmount());
+  });
+
+  it("loads the local guest playlists when there is no api session", async () => {
+    auth.session = null;
+    (api.listPlaylists as any)
+      .mockReset()
+      .mockResolvedValue({ items: [playlist] });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    let state: ReturnType<typeof usePlaylistsList> | undefined;
+    function Probe() {
+      state = usePlaylistsList();
+      return null;
+    }
+    act(() => root.render(<Probe />));
+    await flush();
+
+    expect(api.listPlaylists).toHaveBeenCalled();
+    expect(state?.data.playlists).toHaveLength(1);
+    expect(state?.data.playlists[0]?.title).toBe("Big");
     act(() => root.unmount());
   });
 });

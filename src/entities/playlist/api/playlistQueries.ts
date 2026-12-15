@@ -12,6 +12,7 @@ import { LIBRARY_QUERY_ROOT } from "@/shared/cache/libraryCache";
 import { toDetail, toSummary } from "../model/mappers";
 import type { LibraryPlaylistDetail, PlaylistList } from "../model/types";
 import { forgetSavedList, readSavedList, saveList } from "./savedList";
+import { LOCAL_GUEST_USER } from "@/shared/api/localGuestBackend";
 
 const FIRST_PAGE_SIZE = 100;
 const RECHECK_AFTER_MS = 60_000;
@@ -35,8 +36,14 @@ interface DetailEntry {
   missing?: unknown;
 }
 
-function sessionUserId(): string | null {
+function apiUserId(): string | null {
   return getAuthSession()?.user?.id ?? null;
+}
+
+// Without a Spotifit API session the app runs on the local guest backend, and
+// its playlists live in the local database. Returning null disabled the list.
+function sessionUserId(): string | null {
+  return apiUserId() ?? LOCAL_GUEST_USER.id;
 }
 
 function useSessionUserId(): string | null {
@@ -194,9 +201,14 @@ export function refreshPlaylists(): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: playlistKeys.all });
 }
 
+let lastApiUser = apiUserId();
+
 if (typeof window !== "undefined") {
   subscribeAuthSession(() => {
-    if (sessionUserId()) return;
+    const next = apiUserId();
+    if (next === lastApiUser) return;
+    lastApiUser = next;
+    // never show the previous account's playlists to the next one
     forgetSavedList();
     queryClient.removeQueries({ queryKey: playlistKeys.all });
   });

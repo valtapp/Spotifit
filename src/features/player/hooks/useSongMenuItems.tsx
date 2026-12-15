@@ -25,6 +25,7 @@ import {
 } from "@/features/library";
 import { useTranslation } from "@/languages";
 import { showToast } from "@/shared/ui";
+import { describeApiError } from "@/shared/api/apiError";
 import { openShare } from "@/features/share";
 import { isLocalTrackId } from "@/shared/media/local";
 import { useIsTrackCached } from "@/features/library/cached/hooks/useIsTrackCached";
@@ -198,13 +199,19 @@ export function useSongMenuItems(ctx: SongMenuContext): DropdownMenuItem[] {
 
   const handleRemoveFromCache = useCallback(() => {
     if (!id) return;
-    void removeTrackFromCache(id).then(() => {
-      setLyricsStored(false);
-      playerEngine.refreshLyricsOf(new Set([id]));
-      showToast(t("common.removed_from_cache"), "checkmark", {
-        description: artists ? `${title} — ${artists}` : title,
+    void removeTrackFromCache(id)
+      .then(() => {
+        setLyricsStored(false);
+        playerEngine.refreshLyricsOf(new Set([id]));
+        showToast(t("common.removed_from_cache"), "checkmark", {
+          description: artists ? `${title} — ${artists}` : title,
+        });
+      })
+      .catch((error) => {
+        showToast("Retrait du cache impossible", "error", {
+          description: describeApiError(error),
+        });
       });
-    });
   }, [id, title, artists, t]);
 
   const handleLike = useCallback(() => {
@@ -493,7 +500,9 @@ export function useSongMenuItems(ctx: SongMenuContext): DropdownMenuItem[] {
     const extraItems: DropdownMenuItem[] = [];
     if (isTrack && id) {
       extraItems.push({
-        id: isOfflineDownloaded ? "remove-offline-track" : "download-offline-track",
+        id: isOfflineDownloaded
+          ? "remove-offline-track"
+          : "download-offline-track",
         label: isOfflineDownloaded
           ? t("player.remove_offline") || "Supprimer le téléchargement"
           : t("player.download_offline") || "Télécharger hors ligne",
@@ -506,9 +515,15 @@ export function useSongMenuItems(ctx: SongMenuContext): DropdownMenuItem[] {
           const store = useSavedTracksStore.getState();
           if (isOfflineDownloaded) {
             await store.removeTrack(id);
-            showToast(t("player.remove_offline") || "Téléchargement supprimé", "info");
+            showToast(
+              t("player.remove_offline") || "Téléchargement supprimé",
+              "info",
+            );
           } else {
-            showToast(t("player.downloading_offline") || "Téléchargement hors ligne...", "info");
+            showToast(
+              t("player.downloading_offline") || "Téléchargement hors ligne...",
+              "info",
+            );
             const ok = await store.downloadTrack({
               id,
               title,
@@ -519,7 +534,8 @@ export function useSongMenuItems(ctx: SongMenuContext): DropdownMenuItem[] {
             });
             showToast(
               ok
-                ? t("player.downloaded_offline") || "Titre téléchargé hors ligne !"
+                ? t("player.downloaded_offline") ||
+                    "Titre téléchargé hors ligne !"
                 : "Impossible de télécharger ce titre",
               ok ? "checkmark" : "error",
             );

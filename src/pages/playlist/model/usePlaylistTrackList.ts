@@ -10,6 +10,8 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useReorderPlaylistTracks } from "./library";
 import { useListReorder } from "@/shared/hooks";
+import { showToast } from "@/shared/ui";
+import { describeApiError } from "@/shared/api/apiError";
 import type { Track } from "@/shared/types";
 import type { PlaylistViewData } from "./playlistViewData";
 
@@ -53,12 +55,23 @@ export function usePlaylistTrackList({
 
       setOptimisticTracks(nextList);
 
-      reorderTracks.mutate({
-        playlistId: decodedId,
-        itemId: movingTrack.playlistItemId,
-        beforeItemId,
-        revision: viewData.revision,
-      });
+      reorderTracks.mutate(
+        {
+          playlistId: decodedId,
+          itemId: movingTrack.playlistItemId,
+          beforeItemId,
+          revision: viewData.revision,
+        },
+        {
+          onError: (error) => {
+            // the optimistic order is wrong: put the server order back
+            setOptimisticTracks(null);
+            showToast("Réorganisation impossible", "error", {
+              description: describeApiError(error),
+            });
+          },
+        },
+      );
     },
     [
       currentTracks,

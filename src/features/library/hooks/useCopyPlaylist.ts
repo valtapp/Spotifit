@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { api, ApiError } from "@/shared/api";
+import { api } from "@/shared/api";
+import { describeApiError } from "@/shared/api/apiError";
 import { showToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { rememberCreatedPlaylist } from "@/entities/playlist";
@@ -23,10 +24,10 @@ export function useCopyPlaylist() {
         });
         refreshLibrary();
       } catch (err) {
-        if (err instanceof ApiError && err.status < 500) {
-          showToast(t("playlist.save_failed"), "error");
-          refreshLibrary();
-        }
+        showToast(t("playlist.save_failed"), "error", {
+          description: describeApiError(err),
+        });
+        refreshLibrary();
       } finally {
         pending.current = false;
         setIsCopying(false);

@@ -8,7 +8,9 @@ import {
   HERO_GLASS_BUTTON_CLASS,
   HERO_GLASS_CLASS,
   overlayScrollbar,
+  showToast,
 } from "@/shared/ui";
+import { describeApiError } from "@/shared/api/apiError";
 import { isSavedTrack } from "@/shared/media/saved";
 import { ShareForwardLine } from "@mingcute/react";
 import { LuImagePlus, LuShuffle, LuPlus, LuArrowUpRight } from "react-icons/lu";
@@ -259,7 +261,15 @@ function LibraryPlaylistContent() {
                         if (title && decodedId && title !== viewData.title) {
                           void api
                             .updatePlaylist(decodedId, { title })
-                            .then(refreshLibrary);
+                            .then(refreshLibrary)
+                            .catch((error) =>
+                              showToast(
+                                t("playlist.save_failed") ||
+                                  "Renommage impossible",
+                                "error",
+                                { description: describeApiError(error) },
+                              ),
+                            );
                         }
                         setIsEditingTitle(false);
                       }}
@@ -319,7 +329,15 @@ function LibraryPlaylistContent() {
                           if (decodedId && next !== viewData.bio) {
                             void api
                               .updatePlaylist(decodedId, { description: next })
-                              .then(refreshLibrary);
+                              .then(refreshLibrary)
+                              .catch((error) =>
+                                showToast(
+                                  t("playlist.save_failed") ||
+                                    "Modification impossible",
+                                  "error",
+                                  { description: describeApiError(error) },
+                                ),
+                              );
                           }
                           setIsEditingDescription(false);
                         }}

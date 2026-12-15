@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { api, ApiError } from "@/shared/api";
+import { describeApiError } from "@/shared/api/apiError";
 import { showToast } from "@/shared/ui";
 import { useTranslation } from "@/languages";
 import { openShare } from "@/features/share";
@@ -35,6 +36,11 @@ export function usePlaylistVisibility() {
         applyPlaylistVisibility(id, !isPublic);
         if (err instanceof ApiError && err.status < 500) {
           showToast(t("playlist.visibility_failed"), "error");
+        } else {
+          // a network or server failure must say what happened, not stay silent
+          showToast(t("playlist.visibility_failed"), "error", {
+            description: describeApiError(err),
+          });
         }
         return false;
       }

@@ -36,6 +36,8 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private UpdateBridge updateBridge;
     private AuthBridge authBridge;
+    private MediaBridge mediaBridge;
+    private boolean notificationPermissionAsked = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -102,22 +104,32 @@ public class MainActivity extends AppCompatActivity {
         authBridge = new AuthBridge(this, webView);
         webView.addJavascriptInterface(authBridge, AuthBridge.NAME);
 
+        // the media card on the lock screen and in the notification shade
+        mediaBridge = new MediaBridge(this, webView);
+        webView.addJavascriptInterface(mediaBridge, MediaBridge.NAME);
+
         setContentView(webView);
         webView.loadUrl(APP_URL);
 
         handleAuthIntent(getIntent());
-        requestNotificationPermission();
         // one silent check on every launch, without waiting for a tap
         updateBridge.checkInBackground();
     }
 
-    /** Android 13 and later ask the user before an app may post a notification. */
-    private void requestNotificationPermission() {
+    /**
+     * Android 13 and later ask the user before an app may post a notification.
+     * The media notification asks when the first track starts playing; the
+     * update notification asks the same way when it has something to say.
+     */
+    void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (isFinishing() || isDestroyed()) return;
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED) {
             return;
         }
+        if (notificationPermissionAsked) return;
+        notificationPermissionAsked = true;
         requestPermissions(
                 new String[]{Manifest.permission.POST_NOTIFICATIONS},
                 NOTIFICATION_PERMISSION_REQUEST);
@@ -163,6 +175,14 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (mediaBridge != null) {
+            mediaBridge.detach();
+            mediaBridge = null;
+        }
+        // a clean close removes the media card; a rotation or a pause keeps it
+        if (isFinishing()) {
+            MediaPlaybackService.stop(this);
+        }
         updateBridge = null;
         if (webView != null) {
             webView.setVisibility(View.GONE);

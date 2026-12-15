@@ -7,6 +7,9 @@
     <!-- the app installs its own updates, so it asks Android for that right -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- the media card is shown by a foreground service of the media playback type -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <queries>
         <intent>
@@ -61,6 +64,17 @@
         <!-- the code of the install result comes back here -->
         <receiver
             android:name=".InstallResultReceiver"
+            android:exported="false" />
+
+        <!-- the media card: cover, title, artist, play/pause, previous and next -->
+        <service
+            android:name=".MediaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- the notification buttons reach the web player through this receiver -->
+        <receiver
+            android:name=".MediaActionReceiver"
             android:exported="false" />
     </application>
 </manifest>

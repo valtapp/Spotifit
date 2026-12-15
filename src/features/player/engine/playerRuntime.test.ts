@@ -294,6 +294,41 @@ describe("PlayerRuntime audio caching", () => {
     expect(usePlayerStore.getState().status).toBe("playing");
   });
 
+  it("a stale load waiting on the next track preload never overrides a newer track", async () => {
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue();
+    const cachedBlob = new Blob(["fake-opus-data"], { type: "audio/webm" });
+    await linerDb.putAudio("stale-c", cachedBlob, "audio/webm");
+    let releasePreload!: (value: unknown) => void;
+    mocks.resolvePlaybackStream.mockReturnValueOnce(
+      new Promise((resolve) => {
+        releasePreload = resolve;
+      }),
+    );
+    const trackB: Track = { ...track, id: "stale-b", title: "Track B" };
+    const trackC: Track = { ...track, id: "stale-c", title: "Track C" };
+
+    const preload = playerRuntime!.preloadTrack(trackB);
+    await vi.waitFor(() =>
+      expect(mocks.resolvePlaybackStream).toHaveBeenCalledTimes(1),
+    );
+    const pendingB = playerRuntime!.loadAndPlay(trackB);
+    await Promise.resolve();
+
+    await playerRuntime!.loadAndPlay(trackC);
+    expect(playerRuntime!.getCurrentTrackId()).toBe("stale-c");
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    releasePreload(urlStream);
+    await preload;
+    await pendingB;
+
+    expect(playerRuntime!.getCurrentTrackId()).toBe("stale-c");
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(playSpy).toHaveBeenCalled();
+  });
+
   it("evicts corrupt 0-byte audio blob from cache and fetches fresh stream", async () => {
     const playSpy = vi
       .spyOn(HTMLMediaElement.prototype, "play")

@@ -4,10 +4,19 @@ import { playerEngine } from "../engine/playerEngine";
 import { usePlayerStore } from "../store/playerStore";
 import { useSleepTimerStore } from "../store/sleepTimerStore";
 
-/**
- * Stops playback when the sleep timer ends, then closes the Android shell.
- * Timers use wall clock time, so time in the background counts normally.
- */
+type PlayerSnapshot = ReturnType<typeof usePlayerStore.getState>;
+
+function closeAndroidShell() {
+  const shell = window as unknown as {
+    SpotifitShell?: { closeApp?: () => void };
+    spotifitShell?: { closeApp?: () => void };
+  };
+  const bridge = shell.SpotifitShell ?? shell.spotifitShell;
+  if (bridge?.closeApp) {
+    window.setTimeout(() => bridge.closeApp?.(), 600);
+  }
+}
+
 function stopForSleep() {
   const store = useSleepTimerStore.getState();
   if (store.mode === "off") return;
@@ -16,34 +25,51 @@ function stopForSleep() {
   showToast("Minuteur de veille", "info", {
     description: "Lecture arrêtée. Le minuteur est terminé.",
   });
-  const shell = (
-    window as unknown as {
-      spotifitShell?: { closeApp?: () => void };
-    }
-  ).spotifitShell;
-  if (shell?.closeApp) {
-    window.setTimeout(() => shell.closeApp?.(), 600);
-  }
+  closeAndroidShell();
+}
+
+function armedTrackEnded(
+  state: PlayerSnapshot,
+  previous: PlayerSnapshot,
+  armedTrackId: string,
+): boolean {
+  const previousId = previous.currentTrack?.id ?? null;
+  const currentId = state.currentTrack?.id ?? null;
+  if (previousId !== armedTrackId) return false;
+  if (currentId !== armedTrackId) return true;
+  // repeat one replays the same track: the position goes back to the start
+  return (
+    previous.positionMs > 0 &&
+    state.positionMs === 0 &&
+    previous.durationMs > 0 &&
+    previous.positionMs >= previous.durationMs - 2000
+  );
 }
 
 export function useSleepTimerWatcher() {
   useEffect(() => {
+    const armed = useSleepTimerStore.getState();
+    if (armed.mode === "track-end" && armed.trackId) {
+      const playing = usePlayerStore.getState().currentTrack?.id ?? null;
+      // a timer restored from another session must not stop the next song
+      if (playing !== armed.trackId) armed.cancel();
+    }
+
     const check = () => {
       const store = useSleepTimerStore.getState();
-      if (store.mode === "countdown" && store.endsAt && Date.now() >= store.endsAt) {
+      if (
+        store.mode === "countdown" &&
+        store.endsAt &&
+        Date.now() >= store.endsAt
+      ) {
         stopForSleep();
       }
     };
     const interval = window.setInterval(check, 1000);
     const unsubscribe = usePlayerStore.subscribe((state, previous) => {
       const store = useSleepTimerStore.getState();
-      if (store.mode !== "track-end") return;
-      const changed =
-        state.currentTrack?.id !== previous.currentTrack?.id ||
-        (state.currentTrack === null && previous.currentTrack !== null);
-      if (!changed) return;
-      if (store.trackId && state.currentTrack?.id === store.trackId) return;
-      stopForSleep();
+      if (store.mode !== "track-end" || !store.trackId) return;
+      if (armedTrackEnded(state, previous, store.trackId)) stopForSleep();
     });
     const onVisible = () => {
       if (document.visibilityState === "visible") check();

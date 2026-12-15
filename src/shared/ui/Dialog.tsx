@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { isWindowDraggingActive } from "@/shared/hooks";
 import { isEscapeGuarded } from "@/shared/utils/escapeGuard";
+import { registerBackHandler } from "@/shared/lib/backStack";
 import { cn } from "@/shared/lib";
 import { PANEL_GLASS_CLASS } from "./Panel";
 
@@ -72,6 +73,13 @@ export default function Dialog({
 
     const closeHandler = () => onOpenChange(false);
     activeDialogs.push(closeHandler);
+    // the Android back button closes the top-most dialog, like Escape
+    const unregisterBack = registerBackHandler(() => {
+      if (activeDialogs[activeDialogs.length - 1] !== closeHandler)
+        return false;
+      onOpenChange(false);
+      return true;
+    });
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -90,6 +98,7 @@ export default function Dialog({
 
     window.addEventListener("keydown", onKey, true);
     return () => {
+      unregisterBack();
       window.removeEventListener("keydown", onKey, true);
       const idx = activeDialogs.indexOf(closeHandler);
       if (idx !== -1) {

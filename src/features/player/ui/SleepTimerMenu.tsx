@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { LuEllipsisVertical, LuTimer, LuCheck } from "react-icons/lu";
 import { Notch } from "@/shared/ui";
+import { registerBackHandler } from "@/shared/lib/backStack";
 import { usePlayerStore } from "../store/playerStore";
 import {
   SLEEP_TIMER_MINUTES,
@@ -18,7 +19,9 @@ function formatRemaining(ms: number) {
 /** The menu sits in the player screen only. */
 export function SleepTimerHud() {
   const location = useLocation();
-  if (location.pathname !== "/player") return null;
+  // the phone opens the player as an overlay, not as the /player route
+  const fullscreen = usePlayerStore((state) => state.fullscreen);
+  if (location.pathname !== "/player" && !fullscreen) return null;
   return (
     <div className="fixed right-1.5 top-1.5 z-[85]">
       <Notch align="end" tone="glass" blur>
@@ -43,9 +46,18 @@ export function SleepTimerMenu() {
 
   useEffect(() => {
     if (mode !== "countdown") return;
+    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [mode]);
+  }, [mode, endsAt]);
+
+  useEffect(() => {
+    if (!open) return;
+    return registerBackHandler(() => {
+      setOpen(false);
+      return true;
+    });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +92,10 @@ export function SleepTimerMenu() {
         type="button"
         aria-label="Minuteur de veille"
         title="Minuteur de veille"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setNow(Date.now());
+          setOpen((value) => !value);
+        }}
         className="inline-flex h-[26px] cursor-pointer items-center gap-[4px] rounded-control border-none bg-transparent px-[6px] text-white/70 transition-colors select-none hover:bg-white/10 hover:text-white active:scale-95"
       >
         {indicator && (
@@ -124,7 +139,8 @@ export function SleepTimerMenu() {
           </div>
           <button
             type="button"
-            className={itemClass}
+            className={`${itemClass} disabled:cursor-default disabled:opacity-50`}
+            disabled={!currentTrack}
             onClick={() => {
               startEndOfTrack(currentTrack?.id ?? null);
               setOpen(false);

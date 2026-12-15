@@ -19,7 +19,8 @@ public class AuthBridge {
 
     private static final String CALLBACK_PREFIX = "spotifit://auth-callback";
     private static final String TAG = "SpotifitAuth";
-    private static final long PENDING_TTL_MS = 5_000L;
+    // a slow cold start must still find the callback when the page is ready
+    private static final long PENDING_TTL_MS = 60_000L;
 
     private final Activity activity;
     private final WebView webView;

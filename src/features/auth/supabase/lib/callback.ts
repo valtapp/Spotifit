@@ -10,7 +10,12 @@ declare global {
   }
 }
 
+let lastDelivered = "";
+
 function deliver(url: string): void {
+  // Android pushes the callback and also keeps it for the poll: one exchange
+  if (!url || url === lastDelivered) return;
+  lastDelivered = url;
   for (const handler of handlers) handler(url);
 }
 
@@ -34,8 +39,9 @@ function start(): void {
 }
 
 export function onAuthCallback(handler: Handler): () => void {
-  start();
+  // the handler must exist before a pending callback is delivered
   handlers.add(handler);
+  start();
   return () => {
     handlers.delete(handler);
     if (handlers.size === 0 && timer !== undefined) {

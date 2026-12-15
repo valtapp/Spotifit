@@ -32,7 +32,7 @@ export function useAboutAppVersion() {
       const { status, updateInfo, error } = useUpdaterStore.getState();
       if (status === "available" && updateInfo) {
         useUpdaterStore.getState().openDialog();
-      } else if (status === "error" && error) {
+      } else if (error) {
         toast(error, "error");
       } else {
         toast(

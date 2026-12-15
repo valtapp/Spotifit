@@ -1,4 +1,5 @@
 import { app, net, type BrowserWindow } from "electron";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -10,10 +11,14 @@ import { logger } from "./logger.js";
 
 const MANIFEST_URL =
   "https://valtapp.github.io/nartya-updates/spotifit-release.json";
+const CHECK_TIMEOUT_MS = 20_000;
+const DOWNLOAD_TIMEOUT_MS = 300_000;
 
 interface SpotifitManifest {
   version?: string;
+  windowsVersion?: string;
   windowsUrl?: string;
+  windowsSha256?: string;
   notes?: string;
   sizeMb?: number;
 }
@@ -95,6 +100,7 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   async function readManifest(): Promise<SpotifitManifest | null> {
     const res = await net.fetch(`${MANIFEST_URL}?t=${Date.now()}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     } as RequestInit);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as SpotifitManifest;
@@ -108,7 +114,9 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   }> {
     try {
       const manifest = await readManifest();
-      const latest = String(manifest?.version || "").trim();
+      const latest = String(
+        manifest?.windowsVersion || manifest?.version || "",
+      ).trim();
       if (!latest || !manifest?.windowsUrl) return { available: false };
       if (!isNewerVersion(latest, app.getVersion()))
         return { available: false };
@@ -135,12 +143,16 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
       `Spotifit-Setup-${version}.exe`,
     );
 
-    const res = await net.fetch(manifest.windowsUrl, { redirect: "follow" });
+    const res = await net.fetch(manifest.windowsUrl, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
     const total = Number(res.headers.get("content-length")) || 0;
     const reader = res.body.getReader();
     const file = fs.createWriteStream(target);
+    const hash = createHash("sha256");
     const startedAt = Date.now();
     let transferred = 0;
 
@@ -150,6 +162,7 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
         if (done) break;
         const chunk = Buffer.from(value);
         transferred += chunk.length;
+        hash.update(chunk);
         if (!file.write(chunk)) {
           await new Promise<void>((resolve) => file.once("drain", resolve));
         }
@@ -171,6 +184,12 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
     if (transferred < 1024 * 1024) {
       fs.rmSync(target, { force: true });
       throw new Error("Downloaded installer is incomplete");
+    }
+
+    const expected = manifest.windowsSha256?.trim().toLowerCase();
+    if (expected && hash.digest("hex") !== expected) {
+      fs.rmSync(target, { force: true });
+      throw new Error("Downloaded installer is corrupt (sha256 mismatch)");
     }
 
     manifestInstallerPath = target;
@@ -258,20 +277,27 @@ export function registerUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   });
 
   if (!UPDATES_DISABLED) {
-    const runCheck = () => {
-      if (hasUpdateConfig()) {
-        autoUpdater.checkForUpdates().catch((err) => {
-          logger.error(
-            "updater",
-            "background check error:",
-            err?.message || err,
-          );
+    const runCheck = async () => {
+      manifestUpdate = null;
+      manifestInstallerPath = null;
+      const fromManifest = await checkManifest();
+      if (fromManifest.available && fromManifest.version) {
+        getMainWindow()?.webContents.send("updater:update-available", {
+          version: fromManifest.version,
+          releaseNotes: fromManifest.releaseNotes,
         });
+        return;
+      }
+      if (!hasUpdateConfig()) return;
+      try {
+        await autoUpdater.checkForUpdates();
+      } catch (err) {
+        logger.error("updater", "background check error:", errorText(err));
       }
     };
-    setTimeout(runCheck, 4000);
+    setTimeout(() => void runCheck(), 4000);
 
     // keep looking for new releases published after launch
-    setInterval(runCheck, 6 * 60 * 60 * 1000);
+    setInterval(() => void runCheck(), 6 * 60 * 60 * 1000);
   }
 }

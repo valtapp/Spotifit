@@ -1,0 +1,226 @@
+name: Windows Desktop
+
+# built by hand: it publishes the Windows installer on the public
+# nartya-updates repository, next to the Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Notes shown in the app for this version (optional)"
+        required: false
+        default: ""
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UPDATES_REPO: valtapp/nartya-updates
+  DOWNLOAD_REPO: valtapp/spotifit-download
+
+jobs:
+  windows:
+    name: Build and publish the Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Read the version
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=spotifit-v$version" >> "$GITHUB_OUTPUT"
+          echo "exe=Spotifit-Setup-$version.exe" >> "$GITHUB_OUTPUT"
+
+      - name: Check the publish token
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.NARTYA_UPDATES_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Le secret NARTYA_UPDATES_TOKEN est absent. Ajoute-le dans Settings, Secrets and variables, Actions, puis relance ce workflow."
+            exit 1
+          fi
+
+      - name: Build the TypeScript and the web bundle
+        env:
+          VITE_API_URL: https://api.tryliner.fun
+          VITE_COVERS_PROXY_URL: https://covers.tryliner.fun
+        run: |
+          pnpm exec tsc -b
+          pnpm exec vite build
+
+      - name: Build the Windows installer (NSIS)
+        env:
+          VITE_API_URL: https://api.tryliner.fun
+          VITE_COVERS_PROXY_URL: https://covers.tryliner.fun
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: pnpm exec electron-builder --win --publish never
+
+      - name: Read the installer
+        id: installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="release/${{ steps.version.outputs.exe }}"
+          test -f "$exe"
+          test -f release/latest.yml
+          test -f "release/${{ steps.version.outputs.exe }}.blockmap"
+          size=$(stat -c%s "$exe")
+          sha=$(sha256sum "$exe" | cut -d' ' -f1)
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Spotifit Desktop ${{ steps.version.outputs.version }}"
+            echo ""
+            echo "- file: ${{ steps.version.outputs.exe }}"
+            echo "- size: $size bytes"
+            echo "- sha256: $sha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the installer on the nartya-updates release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.NARTYA_UPDATES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          EXE: ${{ steps.version.outputs.exe }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          body="${NOTES:-Spotifit $VERSION}"
+          if gh release view "$TAG" --repo "$UPDATES_REPO" > /dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$UPDATES_REPO" --title "Spotifit $VERSION" --notes "$body"
+          else
+            gh release create "$TAG" --repo "$UPDATES_REPO" --title "Spotifit $VERSION" --notes "$body"
+          fi
+          gh release upload "$TAG" \
+            "release/$EXE" \
+            "release/$EXE.blockmap" \
+            "release/latest.yml" \
+            --clobber --repo "$UPDATES_REPO"
+
+      - name: Update spotifit-release.json
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.NARTYA_UPDATES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          EXE: ${{ steps.version.outputs.exe }}
+          SIZE: ${{ steps.installer.outputs.size }}
+          SHA: ${{ steps.installer.outputs.sha }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, urllib.error, urllib.request
+
+          token = os.environ["TOKEN"]
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          exe = os.environ["EXE"]
+          size = int(os.environ["SIZE"])
+          sha = os.environ["SHA"]
+          notes = os.environ.get("NOTES", "").strip() or f"Spotifit {version}."
+          api = "https://api.github.com"
+
+          def call(method, path, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  api + path,
+                  data=data,
+                  method=method,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+              )
+              with urllib.request.urlopen(req) as res:
+                  return json.loads(res.read().decode() or "{}")
+
+          def update(repo, required):
+              path = f"/repos/{repo}/contents/spotifit-release.json"
+              try:
+                  current = call("GET", path + "?ref=main")
+              except urllib.error.HTTPError as err:
+                  if required:
+                      raise
+                  print(f"{repo}: fichier absent ({err.code}), rien a mettre a jour")
+                  return
+              data = json.loads(base64.b64decode(current["content"]).decode())
+              data["version"] = version
+              data["windowsVersion"] = version
+              data["windowsUrl"] = (
+                  f"https://github.com/valtapp/nartya-updates/releases/download/{tag}/{exe}"
+              )
+              data["windowsSize"] = size
+              data["windowsSha256"] = sha
+              data["sizeMb"] = round(size / 1_000_000)
+              data["notes"] = notes
+              data["releasedAt"] = datetime.datetime.now(
+                  datetime.timezone.utc
+              ).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+              data["verifiedAt"] = datetime.date.today().isoformat()
+              body = {
+                  "message": f"release: Spotifit {version} (Windows)",
+                  "content": base64.b64encode(
+                      (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
+                  ).decode(),
+                  "sha": current["sha"],
+                  "branch": "main",
+              }
+              call("PUT", path, body)
+              print(f"{repo}: spotifit-release.json mis a jour")
+
+          update("valtapp/nartya-updates", True)
+          try:
+              update("valtapp/spotifit-download", False)
+          except Exception as err:  # noqa: BLE001
+              print(f"valtapp/spotifit-download: mise a jour ignoree ({err})")
+          PY
+
+      - name: Check the public link
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          EXE: ${{ steps.version.outputs.exe }}
+          SHA: ${{ steps.installer.outputs.sha }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$UPDATES_REPO/releases/download/$TAG/$EXE"
+          code=$(curl -sIL -o /dev/null -w '%{http_code}' "$url")
+          echo "url: $url"
+          echo "status: $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::Le lien public repond $code au lieu de 200 : $url"
+            exit 1
+          fi
+          curl -sL -o /tmp/check.exe "$url"
+          got=$(sha256sum /tmp/check.exe | cut -d' ' -f1)
+          echo "sha256 telecharge: $got"
+          if [ "$got" != "$SHA" ]; then
+            echo "::error::Le sha256 telecharge ne correspond pas a l'installeur construit"
+            exit 1
+          fi

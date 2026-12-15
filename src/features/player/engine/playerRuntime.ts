@@ -104,6 +104,12 @@ export class PlayerRuntime {
     this.audio = audio;
     this.output = new OutputDeviceRouter(audio, () => this.pause());
     this.setupAudioListeners(this.audio);
+    if (typeof window !== "undefined") {
+      const pulseWindow = window as Window & {
+        __spotifitMediaPulse?: () => void;
+      };
+      pulseWindow.__spotifitMediaPulse = () => this.handleMediaPulse();
+    }
 
     const initialVolume = usePlayerStore.getState().volume;
     this.audio.volume = initialVolume;
@@ -399,14 +405,16 @@ export class PlayerRuntime {
     onComplete?: () => void,
   ): void {
     this.cancelFade();
-    const startVolume = this.audio.volume;
-    const diff = targetVolume - startVolume;
-    if (Math.abs(diff) < 0.001 || durationMs <= 0) {
-      this.audio.volume = Math.max(0, Math.min(1, targetVolume));
+    const target = Math.max(0, Math.min(1, targetVolume));
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (Math.abs(target - this.audio.volume) < 0.001 || durationMs <= 0 || hidden) {
+      this.audio.volume = target;
       onComplete?.();
       return;
     }
 
+    const startVolume = this.audio.volume;
+    const diff = target - startVolume;
     const startTime = performance.now();
 
     const tick = () => {
@@ -421,12 +429,23 @@ export class PlayerRuntime {
         this.fadeTimer = setTimeout(tick, 16);
       } else {
         this.fadeTimer = null;
-        this.audio.volume = Math.max(0, Math.min(1, targetVolume));
+        this.audio.volume = target;
         onComplete?.();
       }
     };
 
     this.fadeTimer = setTimeout(tick, 16);
+  }
+
+  private handleMediaPulse(): void {
+    if (typeof document === "undefined" || !document.hidden) return;
+    const store = usePlayerStore.getState();
+    if (store.status !== "playing" && store.status !== "loading") return;
+    if (this.audio.paused) return;
+    if (this.audio.volume < store.volume - 0.001) {
+      this.cancelFade();
+      this.audio.volume = store.volume;
+    }
   }
 
   private releaseStream() {

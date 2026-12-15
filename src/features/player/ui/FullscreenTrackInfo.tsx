@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useIsTrackLiked, useToggleTrackLike } from "@/features/library/hooks";
 import { ArtistAvatar, ArtistLink } from "@/entities/artist";
 import { isLocalTrackId } from "@/shared/media/local";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 import { useTranslation } from "@/languages";
 import { ScrollableText } from "@/shared/ui";
 import { usePlayerStore } from "../store/playerStore";
@@ -18,6 +19,7 @@ export function FullscreenTrackInfo({ onClose }: FullscreenTrackInfoProps) {
   const { t } = useTranslation();
   const location = useLocation();
   const track = usePlayerStore((s) => s.currentTrack);
+  const phone = isNativeShell();
 
   const isLocal = isLocalTrackId(track?.id);
   const isLiked = useIsTrackLiked(track?.id);
@@ -29,13 +31,19 @@ export function FullscreenTrackInfo({ onClose }: FullscreenTrackInfoProps) {
   }, [track, toggleLike]);
 
   return (
-    <div className="flex w-full items-center gap-[12px]">
+    <div className="flex w-full min-w-0 items-center gap-[12px]">
       <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
-        <ScrollableText
-          text={track?.title || ""}
-          className="font-montserrat m-0 text-[20px] font-[600] leading-[1.2] tracking-[-0.01em] text-white"
-        />
-        <p className="font-montserrat m-0 flex min-w-0 items-center gap-[6px] text-label font-[500] text-white/70 leading-snug">
+        {phone ? (
+          <p className="font-montserrat m-0 line-clamp-2 break-words text-[20px] font-[600] leading-[1.2] tracking-[-0.01em] text-white">
+            {track?.title || ""}
+          </p>
+        ) : (
+          <ScrollableText
+            text={track?.title || ""}
+            className="font-montserrat m-0 text-[20px] font-[600] leading-[1.2] tracking-[-0.01em] text-white"
+          />
+        )}
+        <p className="font-montserrat m-0 flex min-w-0 max-w-full items-center gap-[6px] overflow-hidden text-label font-[500] text-white/70 leading-snug">
           {track?.explicit && (
             <span
               aria-label="Explicit"

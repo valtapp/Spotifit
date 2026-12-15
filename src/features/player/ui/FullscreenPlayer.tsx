@@ -130,11 +130,19 @@ export function FullscreenPlayer({
 
       <FullscreenFrameGlass />
 
-      <div className="absolute inset-1.5 z-10 flex">
-        <div className="flex-1 flex flex-col items-center justify-center gap-5">
+      <div className="absolute inset-1.5 z-10 flex overflow-hidden">
+        <div
+          className={
+            phone
+              ? "flex-1 min-w-0 flex flex-col items-center gap-5 overflow-y-auto px-2 py-3"
+              : "flex-1 min-w-0 flex flex-col items-center justify-center gap-5"
+          }
+        >
           <PlayerUiElements
             onClose={onClose}
-            layout={isCompactLayout ? "horizontal" : "vertical"}
+            layout={
+              phone ? "vertical" : isCompactLayout ? "horizontal" : "vertical"
+            }
           />
         </div>
 

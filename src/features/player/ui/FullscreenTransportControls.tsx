@@ -11,6 +11,7 @@ import { playerEngine } from "../engine/playerEngine";
 import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
+import { isNativeShell } from "@/shared/utils/nativeShell";
 
 const iconButtonClass =
   "inline-flex h-[36px] w-[36px] items-center justify-center text-white opacity-80 transition-all duration-150 ease-out hover:opacity-100 active:scale-[0.94] shrink-0 border-none bg-transparent cursor-pointer";
@@ -46,9 +47,15 @@ function PlayPauseIcon({ status }: PlayPauseIconProps) {
 export function FullscreenTransportControls() {
   const player = usePlayerState();
   const { t } = useTranslation();
+  const phone = isNativeShell();
 
   return (
-    <div className="flex w-full items-center justify-center gap-[18px]">
+    <div
+      className={cn(
+        "flex w-full min-w-0 items-center justify-center",
+        phone ? "gap-[8px]" : "gap-[18px]",
+      )}
+    >
       <button
         type="button"
         aria-label={

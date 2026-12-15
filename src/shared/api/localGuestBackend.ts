@@ -1,5 +1,12 @@
 import type { AuthUser } from "../contracts";
 import type { RequestInput } from "./http/executeRequest";
+import { ApiError } from "./apiError";
+
+const LOCAL_UNSUPPORTED = new ApiError(
+  501,
+  "This action needs the Spotifit account service.",
+  "LOCAL_MODE_UNSUPPORTED",
+);
 
 async function getCatalog() {
   const mod = await import("./clientCatalog");
@@ -27,6 +34,7 @@ interface StoredPlaylist {
   coverUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  revision: number;
   trackIds: string[];
 }
 
@@ -68,13 +76,26 @@ function loadDb(): LocalDb {
     const parsed = JSON.parse(raw) as Partial<LocalDb>;
     return {
       likes: Array.isArray(parsed.likes) ? parsed.likes : [],
-      savedArtists: Array.isArray(parsed.savedArtists) ? parsed.savedArtists : [],
+      savedArtists: Array.isArray(parsed.savedArtists)
+        ? parsed.savedArtists
+        : [],
       savedAlbums: Array.isArray(parsed.savedAlbums) ? parsed.savedAlbums : [],
-      savedPlaylists: Array.isArray(parsed.savedPlaylists) ? parsed.savedPlaylists : [],
-      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      savedPlaylists: Array.isArray(parsed.savedPlaylists)
+        ? parsed.savedPlaylists
+        : [],
+      playlists: Array.isArray(parsed.playlists)
+        ? parsed.playlists.map((playlist) => ({
+            ...playlist,
+            revision: Number(playlist.revision) || 1,
+            trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds : [],
+          }))
+        : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       hidden: Array.isArray(parsed.hidden) ? parsed.hidden : [],
-      trackCache: parsed.trackCache && typeof parsed.trackCache === "object" ? parsed.trackCache : {},
+      trackCache:
+        parsed.trackCache && typeof parsed.trackCache === "object"
+          ? parsed.trackCache
+          : {},
     };
   } catch {
     return emptyDb();
@@ -106,12 +127,18 @@ function parseJsonBody(body: RequestInput["body"]): Record<string, unknown> {
   return {};
 }
 
-async function resolveTrack(db: LocalDb, id: string): Promise<Record<string, unknown>> {
+async function resolveTrack(
+  db: LocalDb,
+  id: string,
+): Promise<Record<string, unknown>> {
   const cached = db.trackCache[id] as Record<string, unknown> | undefined;
   if (cached && cached.title) return cached;
   try {
     const catalog = await getCatalog();
-    const t = (await catalog.getTrack(id)) as unknown as Record<string, unknown>;
+    const t = (await catalog.getTrack(id)) as unknown as Record<
+      string,
+      unknown
+    >;
     if (t && t.id) {
       db.trackCache[id] = t;
       saveDb(db);
@@ -130,14 +157,19 @@ async function resolveTrack(db: LocalDb, id: string): Promise<Record<string, unk
 function toPlaylistSummary(p: StoredPlaylist) {
   return {
     id: p.id,
-    name: p.name,
+    ownerId: LOCAL_GUEST_USER.id,
+    author: null,
+    sourcePlaylistId: null,
+    title: p.name,
     description: p.description,
     isPublic: p.isPublic,
-    coverUrl: p.coverUrl,
+    revision: p.revision,
     trackCount: p.trackIds.length,
+    durationMs: 0,
+    coverUrl: p.coverUrl,
+    coverUrls: [] as string[],
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
-    ownerId: LOCAL_GUEST_USER.id,
   };
 }
 
@@ -146,7 +178,8 @@ let cachedPopularAlbums: unknown[] | null = null;
 let cachedWaveTracks: unknown[] | null = null;
 
 async function fetchPopularTracksLocal(): Promise<unknown[]> {
-  if (cachedPopularTracks && cachedPopularTracks.length > 0) return cachedPopularTracks;
+  if (cachedPopularTracks && cachedPopularTracks.length > 0)
+    return cachedPopularTracks;
   try {
     const catalog = await getCatalog();
     const res = await catalog.search("top hits pop rap 2026", "track");
@@ -174,7 +207,8 @@ async function fetchPopularTracksLocal(): Promise<unknown[]> {
 }
 
 async function fetchPopularAlbumsLocal(): Promise<unknown[]> {
-  if (cachedPopularAlbums && cachedPopularAlbums.length > 0) return cachedPopularAlbums;
+  if (cachedPopularAlbums && cachedPopularAlbums.length > 0)
+    return cachedPopularAlbums;
   try {
     const catalog = await getCatalog();
     const res = await catalog.search("popular albums 2026", "album");
@@ -223,7 +257,9 @@ async function fetchWaveTracksLocal(): Promise<unknown[]> {
   }
 }
 
-export async function handleLocalGuestRequest(input: RequestInput): Promise<unknown> {
+export async function handleLocalGuestRequest(
+  input: RequestInput,
+): Promise<unknown> {
   const method = input.method.toUpperCase();
   const [rawPath] = input.path.split("?");
   const path = rawPath.replace(/\/+$/, "") || "/";
@@ -235,9 +271,19 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
     return { challenge: null, rotatesAt: null };
   }
   if (path === "/v1/me") {
+    if (method !== "GET") throw LOCAL_UNSUPPORTED;
     return LOCAL_GUEST_USER;
   }
+  if (
+    path === "/v1/me/password" ||
+    path === "/v1/me/email" ||
+    path === "/v1/me/username"
+  ) {
+    // the local mode has no account service: never pretend the change worked
+    throw LOCAL_UNSUPPORTED;
+  }
   if (path === "/v1/me/profile") {
+    if (method !== "GET") throw LOCAL_UNSUPPORTED;
     return {
       revision: 1,
       layout: { columns: [] },
@@ -273,8 +319,14 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
     };
   }
   if (path === "/v1/profile-modules") return { items: [] };
-  if (path === "/v1/me/sessions") return { items: [] };
-  if (path === "/v1/me/connections") return { items: [] };
+  if (path.startsWith("/v1/me/sessions")) {
+    if (method !== "GET") throw LOCAL_UNSUPPORTED;
+    return { items: [] };
+  }
+  if (path === "/v1/me/connections") {
+    if (method !== "GET") throw LOCAL_UNSUPPORTED;
+    return { items: [] };
+  }
 
   // Likes
   if (path === "/v1/me/likes" && method === "GET") {
@@ -306,20 +358,40 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
 
   // Saved collections (artists / albums / playlists)
   if (path === "/v1/me/saved/artists" && method === "GET") {
-    return { items: db.savedArtists.map((id) => ({ id, savedAt: new Date().toISOString() })) };
+    return {
+      items: db.savedArtists.map((id) => ({
+        id,
+        savedAt: new Date().toISOString(),
+      })),
+    };
   }
   if (path === "/v1/me/saved/albums" && method === "GET") {
-    return { items: db.savedAlbums.map((id) => ({ id, savedAt: new Date().toISOString() })) };
+    return {
+      items: db.savedAlbums.map((id) => ({
+        id,
+        savedAt: new Date().toISOString(),
+      })),
+    };
   }
   if (path === "/v1/me/saved/playlists" && method === "GET") {
-    return { items: db.savedPlaylists.map((id) => ({ id, savedAt: new Date().toISOString() })) };
+    return {
+      items: db.savedPlaylists.map((id) => ({
+        id,
+        savedAt: new Date().toISOString(),
+      })),
+    };
   }
-  const savedMatch = /^\/v1\/me\/saved\/(artists|albums|playlists)\/([^/]+)$/.exec(path);
+  const savedMatch =
+    /^\/v1\/me\/saved\/(artists|albums|playlists)\/([^/]+)$/.exec(path);
   if (savedMatch) {
     const kind = savedMatch[1];
     const id = decodeURIComponent(savedMatch[2]);
     const list =
-      kind === "artists" ? db.savedArtists : kind === "albums" ? db.savedAlbums : db.savedPlaylists;
+      kind === "artists"
+        ? db.savedArtists
+        : kind === "albums"
+          ? db.savedAlbums
+          : db.savedPlaylists;
     if (method === "PUT") {
       if (!list.includes(id)) list.unshift(id);
       saveDb(db);
@@ -337,16 +409,20 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
   if (path === "/v1/me/playlists" && method === "GET") {
     return { items: db.playlists.map(toPlaylistSummary) };
   }
-  if ((path === "/v1/me/playlists" || path === "/v1/playlists") && method === "POST") {
+  if (
+    (path === "/v1/me/playlists" || path === "/v1/playlists") &&
+    method === "POST"
+  ) {
     const now = new Date().toISOString();
     const pl: StoredPlaylist = {
       id: `local_pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      name: String(body.name || "Ma playlist"),
+      name: String(body.title || body.name || "Ma playlist"),
       description: body.description ? String(body.description) : null,
       isPublic: false,
       coverUrl: null,
       createdAt: now,
       updatedAt: now,
+      revision: 1,
       trackIds: [],
     };
     db.playlists.unshift(pl);
@@ -356,7 +432,9 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
   if (path === "/v1/playlists" && method === "GET") {
     return { items: [] };
   }
-  const plItemsMatch = /^\/v1\/playlists\/([^/]+)\/items(?:\/([^/]+))?$/.exec(path);
+  const plItemsMatch = /^\/v1\/playlists\/([^/]+)\/items(?:\/([^/]+))?$/.exec(
+    path,
+  );
   if (plItemsMatch) {
     const plId = decodeURIComponent(plItemsMatch[1]);
     const pl = db.playlists.find((p) => p.id === plId);
@@ -376,17 +454,108 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
         }
       }
       pl.updatedAt = new Date().toISOString();
+      pl.revision += 1;
       saveDb(db);
-      return { added, skipped: ids.length - added, trackCount: pl.trackIds.length };
+      return {
+        added,
+        duplicates: ids.length - added,
+        rejected: 0,
+        overLimit: 0,
+        playlist: toPlaylistSummary(pl),
+      };
     }
     if (method === "DELETE") {
-      const itemId = plItemsMatch[2] ? decodeURIComponent(plItemsMatch[2]) : String(body.trackId || "");
+      const itemId = plItemsMatch[2]
+        ? decodeURIComponent(plItemsMatch[2])
+        : String(body.trackId || "");
       pl.trackIds = pl.trackIds.filter((t) => t !== itemId);
       pl.updatedAt = new Date().toISOString();
+      pl.revision += 1;
       saveDb(db);
       return { ok: true };
     }
   }
+  const plVisibilityMatch = /^\/v1\/playlists\/([^/]+)\/visibility$/.exec(path);
+  if (plVisibilityMatch && method === "PUT") {
+    const pl = db.playlists.find(
+      (p) => p.id === decodeURIComponent(plVisibilityMatch[1]),
+    );
+    if (!pl)
+      throw new ApiError(404, "Playlist was not found.", "PLAYLIST_NOT_FOUND");
+    pl.isPublic = Boolean(body.public);
+    pl.updatedAt = new Date().toISOString();
+    pl.revision += 1;
+    saveDb(db);
+    return toPlaylistSummary(pl);
+  }
+
+  const plCopyMatch = /^\/v1\/playlists\/([^/]+)\/copies$/.exec(path);
+  if (plCopyMatch && method === "POST") {
+    const source = db.playlists.find(
+      (p) => p.id === decodeURIComponent(plCopyMatch[1]),
+    );
+    if (!source)
+      throw new ApiError(404, "Playlist was not found.", "PLAYLIST_NOT_FOUND");
+    const now = new Date().toISOString();
+    const copy: StoredPlaylist = {
+      ...source,
+      id: `local_pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: `${source.name} (copie)`,
+      isPublic: false,
+      coverUrl: null,
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+      trackIds: [...source.trackIds],
+    };
+    db.playlists.unshift(copy);
+    saveDb(db);
+    return toPlaylistSummary(copy);
+  }
+
+  const plMoveMatch = /^\/v1\/playlists\/([^/]+)\/items\/([^/]+)\/move$/.exec(
+    path,
+  );
+  if (plMoveMatch && method === "POST") {
+    const pl = db.playlists.find(
+      (p) => p.id === decodeURIComponent(plMoveMatch[1]),
+    );
+    if (!pl)
+      throw new ApiError(404, "Playlist was not found.", "PLAYLIST_NOT_FOUND");
+    const itemId = decodeURIComponent(plMoveMatch[2]);
+    const from = pl.trackIds.indexOf(itemId);
+    if (from < 0)
+      throw new ApiError(404, "Playlist item was not found.", "ITEM_NOT_FOUND");
+    pl.trackIds.splice(from, 1);
+    const before = body.beforeItemId ? String(body.beforeItemId) : null;
+    const at = before ? pl.trackIds.indexOf(before) : -1;
+    pl.trackIds.splice(at >= 0 ? at : pl.trackIds.length, 0, itemId);
+    pl.updatedAt = new Date().toISOString();
+    pl.revision += 1;
+    saveDb(db);
+    return toPlaylistSummary(pl);
+  }
+
+  const plCoverMatch = /^\/v1\/playlists\/([^/]+)\/cover$/.exec(path);
+  if (plCoverMatch) {
+    const pl = db.playlists.find(
+      (p) => p.id === decodeURIComponent(plCoverMatch[1]),
+    );
+    if (!pl)
+      throw new ApiError(404, "Playlist was not found.", "PLAYLIST_NOT_FOUND");
+    if (method === "DELETE") {
+      pl.coverUrl = null;
+      pl.updatedAt = new Date().toISOString();
+      pl.revision += 1;
+      saveDb(db);
+    }
+    return toPlaylistSummary(pl);
+  }
+  if (/^\/v1\/playlists\/([^/]+)\/cover\/uploads$/.test(path)) {
+    // an image upload needs the account service; say so instead of faking it
+    throw LOCAL_UNSUPPORTED;
+  }
+
   const plMatch = /^\/v1\/playlists\/([^/]+)$/.exec(path);
   if (plMatch) {
     const plId = decodeURIComponent(plMatch[1]);
@@ -403,16 +572,23 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
       );
       return {
         playlist: toPlaylistSummary(pl),
+        owner: {
+          username: LOCAL_GUEST_USER.username,
+          displayName: LOCAL_GUEST_USER.displayName,
+          avatarUrl: null,
+        },
         items,
         nextCursor: null,
       };
     }
     if (method === "PATCH" && pl) {
-      if (typeof body.name === "string") pl.name = body.name;
+      const title = typeof body.title === "string" ? body.title : body.name;
+      if (typeof title === "string") pl.name = title;
       if (typeof body.description === "string" || body.description === null) {
         pl.description = body.description as string | null;
       }
       pl.updatedAt = new Date().toISOString();
+      pl.revision += 1;
       saveDb(db);
       return toPlaylistSummary(pl);
     }
@@ -463,17 +639,28 @@ export async function handleLocalGuestRequest(input: RequestInput): Promise<unkn
 
   // Charts, Mixes, Wave, Friends, Notifications, Imports, etc.
   if (path === "/v1/charts/tracks") {
-    return { items: await fetchPopularTracksLocal(), updatedAt: new Date().toISOString() };
+    return {
+      items: await fetchPopularTracksLocal(),
+      updatedAt: new Date().toISOString(),
+    };
   }
   if (path === "/v1/charts/albums") {
-    return { items: await fetchPopularAlbumsLocal(), updatedAt: new Date().toISOString() };
+    return {
+      items: await fetchPopularAlbumsLocal(),
+      updatedAt: new Date().toISOString(),
+    };
   }
-  if (path.startsWith("/v1/charts/")) return { items: [], updatedAt: new Date().toISOString() };
-  if (path === "/v1/me/mixes") return { items: [], generatedAt: new Date().toISOString() };
+  if (path.startsWith("/v1/charts/"))
+    return { items: [], updatedAt: new Date().toISOString() };
+  if (path === "/v1/me/mixes")
+    return { items: [], generatedAt: new Date().toISOString() };
   if (path === "/v1/me/wave/styles") return { items: [] };
-  if (path === "/v1/me/wave") return { batchId: "local-wave", items: await fetchWaveTracksLocal() };
-  if (path.startsWith("/v1/me/friends") || path.startsWith("/v1/friends")) return { items: [] };
-  if (path.startsWith("/v1/me/notifications")) return { items: [], unreadCount: 0 };
+  if (path === "/v1/me/wave")
+    return { batchId: "local-wave", items: await fetchWaveTracksLocal() };
+  if (path.startsWith("/v1/me/friends") || path.startsWith("/v1/friends"))
+    return { items: [] };
+  if (path.startsWith("/v1/me/notifications"))
+    return { items: [], unreadCount: 0 };
   if (path.startsWith("/v1/me/imports")) return { items: [] };
 
   return { ok: true, items: [] };

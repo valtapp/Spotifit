@@ -153,7 +153,7 @@
     "@liner/soundcloud": "workspace:*",
     "@liner/ytmusic": "workspace:*",
     "@svgr/core": "^8.1.0",
-    "@svgr/plugin-jsx": "^6.0.0",
+    "@svgr/plugin-jsx": "^8.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

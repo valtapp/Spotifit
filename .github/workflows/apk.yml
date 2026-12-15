@@ -87,6 +87,21 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=spotifit-android-v$version" >> "$GITHUB_OUTPUT"
 
+      # the release file carries package.json's version, the phone compares it
+      # with the installed versionName: a drift offers the same update forever
+      - name: Check the version numbers
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name=$(grep -oP 'versionName "\K[^"]+' android-mobile/app/build.gradle)
+          code=$(grep -oP 'versionCode \K[0-9]+' android-mobile/app/build.gradle)
+          expected=$(node -p "const [a,b,c]=process.argv[1].split('.').map(Number); a*10000+b*100+c" "$version")
+          echo "package.json: $version"
+          echo "build.gradle: $name / $code (expected code $expected)"
+          if [ "$name" != "$version" ] || [ "$code" != "$expected" ]; then
+            echo "::error::package.json ($version) and android-mobile/app/build.gradle ($name / $code) disagree"
+            exit 1
+          fi
+
       # the token belongs to the owner and lives in the repository secrets
       - name: Check the publish token
         env:

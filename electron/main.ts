@@ -21,11 +21,17 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { setDevSigningSecret } from "./crypto.js";
 import {
+  AUTH_SCHEME,
   DEEP_LINK_SCHEME,
   findDeeplinkArg,
   parseDeeplink,
   type DeeplinkTarget,
 } from "./deeplink.js";
+import {
+  isAuthCallbackUrl,
+  startAuthLoopback,
+  type AuthLoopback,
+} from "./auth-loopback.js";
 import { TouchBarManager } from "./touchbar.js";
 import { registerAuthSessionIpc } from "./auth-session-ipc.js";
 import { ThumbarController } from "./thumbar.js";
@@ -239,6 +245,11 @@ const shutdown = createShutdown({
     },
     () => globalShortcut.unregisterAll(),
     () => killSpawnedChildren(),
+    () => {
+      const loopback = authLoopback;
+      authLoopback = null;
+      if (loopback) void loopback.close();
+    },
     () => windowStateStore?.flush(mainWindowSnapshot),
     () => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -278,9 +289,39 @@ handleTrusted("deeplink:take", () => {
   return target;
 });
 
-const AUTH_CALLBACK_PREFIX = "spotifit://auth-callback";
-
 let pendingAuthCallback: string | null = null;
+let authLoopback: AuthLoopback | null = null;
+
+/**
+ * Starts a fresh local server on 127.0.0.1 for the Google sign-in return.
+ * Supabase accepts a loopback IP on any port, so the browser never has to
+ * hand a custom scheme back to Spotifit.
+ */
+async function openAuthLoopback(): Promise<string | null> {
+  const previous = authLoopback;
+  authLoopback = null;
+  if (previous) await previous.close().catch(() => undefined);
+  try {
+    const loopback = await startAuthLoopback((url) => {
+      if (authLoopback === loopback) authLoopback = null;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      deliverAuthCallback(url);
+    });
+    authLoopback = loopback;
+    return loopback.url;
+  } catch (error) {
+    logger.warn(
+      "auth",
+      "the local sign-in callback server did not start:",
+      error,
+    );
+    return null;
+  }
+}
 
 function pushAuthCallback(url: string, attempt = 0) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -299,13 +340,13 @@ function pushAuthCallback(url: string, attempt = 0) {
 }
 
 function deliverAuthCallback(url: string | null | undefined) {
-  if (!url || !url.startsWith(AUTH_CALLBACK_PREFIX)) return;
+  if (!url || !isAuthCallbackUrl(url)) return;
   if (mainWindow && deeplinkRendererReady) pushAuthCallback(url);
   else pendingAuthCallback = url;
 }
 
 const startupAuthCallback = process.argv.find((arg) =>
-  arg.startsWith(AUTH_CALLBACK_PREFIX),
+  isAuthCallbackUrl(arg),
 );
 if (startupAuthCallback) pendingAuthCallback = startupAuthCallback;
 
@@ -574,14 +615,14 @@ if (!gotTheLock) {
       mainWindow.show();
       mainWindow.focus();
     }
-    const authArg = argv.find((arg) => arg.startsWith(AUTH_CALLBACK_PREFIX));
+    const authArg = argv.find((arg) => isAuthCallbackUrl(arg));
     if (authArg) deliverAuthCallback(authArg);
     else if (raw) deliverDeeplink(parseDeeplink(raw));
   });
 
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    if (url.startsWith(AUTH_CALLBACK_PREFIX)) {
+    if (isAuthCallbackUrl(url)) {
       deliverAuthCallback(url);
       return;
     }
@@ -597,12 +638,18 @@ if (!gotTheLock) {
       );
     }
 
-    if (process.defaultApp && process.argv.length >= 2) {
-      app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, process.execPath, [
-        path.resolve(process.argv[1]!),
-      ]);
-    } else {
-      app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
+    // both schemes belong to Spotifit: liner:// for shared links and
+    // spotifit:// for the Google sign-in return
+    const launchArgs =
+      process.defaultApp && process.argv.length >= 2
+        ? [path.resolve(process.argv[1]!)]
+        : [];
+    for (const scheme of [DEEP_LINK_SCHEME, AUTH_SCHEME]) {
+      if (launchArgs.length > 0) {
+        app.setAsDefaultProtocolClient(scheme, process.execPath, launchArgs);
+      } else {
+        app.setAsDefaultProtocolClient(scheme);
+      }
     }
     setupStorageLocation();
     const savedTracks = createSavedTrackLibrary();
@@ -895,6 +942,8 @@ if (!gotTheLock) {
     });
 
     registerSignerIpc();
+
+    handleTrusted("auth:callback-url", () => openAuthLoopback());
 
     const authSessions = registerAuthSessionIpc();
     overlayManager?.bindAuthSource(

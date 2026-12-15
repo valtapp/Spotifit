@@ -125,6 +125,7 @@ export interface LinerElectronApi {
   };
   onDeeplink: (cb: (target: DeeplinkTarget) => void) => () => void;
   takeDeeplink: () => Promise<DeeplinkTarget | null>;
+  authCallbackUrl: () => Promise<string | null>;
   diagnoseNetwork: (hosts: string[]) => Promise<MainNetResult>;
   probeNetwork: (options?: NetProbeOptions) => Promise<NetProbeResult>;
   openDownloads: (customPath?: string) => Promise<boolean>;
@@ -280,7 +281,7 @@ const api: LinerElectronApi = {
   dragStart: () => {
     ipcRenderer.send("window:drag-start");
   },
-  dragMove: (deltaX: number, deltaY: number) => {
+  dragMove: (deltaX, deltaY) => {
     ipcRenderer.send("window:drag-move", { deltaX, deltaY });
   },
   dragEnd: () => {
@@ -366,6 +367,7 @@ const api: LinerElectronApi = {
     };
   },
   takeDeeplink: () => ipcRenderer.invoke("deeplink:take"),
+  authCallbackUrl: () => ipcRenderer.invoke("auth:callback-url"),
   onDeeplink: (cb) => {
     const listener = (_event: unknown, target: DeeplinkTarget) => cb(target);
     ipcRenderer.on("deeplink:open", listener);

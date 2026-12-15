@@ -214,6 +214,6 @@ Spotifit return addresses:
 | Shell | Page the app loads | Return address to declare |
 | --- | --- | --- |
 | Android | `https://appassets.androidplatform.net/assets/www/index.html` | `https://appassets.androidplatform.net/**` |
-| Desktop | a local `file://` page (`loadFile` of `dist/index.html`) | none is usable: Supabase cannot redirect to `file://`; the desktop signs in through the Spotifit API `api.tryliner.fun` |
+| Desktop | a local `file://` page (`loadFile` of `dist/index.html`) | a temporary local server `http://127.0.0.1:<port>/callback` (Supabase accepts a loopback IP on any port, RFC 8252); the `spotifit://auth-callback` deep link stays as the fallback |
 
 Spotifit reads its version from `https://valtapp.github.io/nartya-updates/spotifit-release.json` on both shells: the Android bridge first, the desktop main process through its manifest reader. The Android bridge keeps the older `spotifit-download` page as a fallback only. Do not hardcode another address.

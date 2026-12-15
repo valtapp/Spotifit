@@ -169,6 +169,68 @@ describe("PlayerRuntime — buffering hiccups don't flash the loading state", ()
   });
 });
 
+describe("PlayerRuntime — background transitions without JS timers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, "hidden");
+    const audio = (playerRuntime as unknown as { audio: HTMLAudioElement })
+      .audio;
+    Reflect.deleteProperty(audio, "paused");
+  });
+
+  it("pausing while the page is hidden applies the volume and the pause right away", () => {
+    vi.useFakeTimers();
+    usePlayerStore.setState({
+      status: "playing",
+      currentTrack: track,
+      volume: 1,
+      error: null,
+    });
+    const audio = (playerRuntime as unknown as { audio: HTMLAudioElement })
+      .audio;
+    setAudioPaused(false);
+    audio.volume = 1;
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => {});
+
+    playerRuntime!.pause();
+
+    expect(audio.volume).toBe(0);
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().status).toBe("paused");
+  });
+
+  it("the native pulse restores the volume of a hidden playing track", () => {
+    usePlayerStore.setState({
+      status: "playing",
+      currentTrack: track,
+      volume: 0.8,
+      error: null,
+    });
+    const audio = (playerRuntime as unknown as { audio: HTMLAudioElement })
+      .audio;
+    setAudioPaused(false);
+    audio.volume = 0;
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+
+    const pulseWindow = window as Window & {
+      __spotifitMediaPulse?: () => void;
+    };
+    pulseWindow.__spotifitMediaPulse?.();
+
+    expect(audio.volume).toBeCloseTo(0.8);
+  });
+});
+
 describe("PlayerRuntime audio caching", () => {
   beforeEach(() => {
     if (!globalThis.URL.createObjectURL) {

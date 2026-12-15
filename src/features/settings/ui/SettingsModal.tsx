@@ -35,6 +35,7 @@ import {
 import { SettingsSidebar, type SettingsNavIconProps } from "./SettingsSidebar";
 import { MobileSettingsList } from "./mobile/MobileSettingsList";
 import { APP_VERSION } from "@/shared/config/version";
+import { registerBackHandler } from "@/shared/lib/backStack";
 import { isNativeShell } from "@/shared/utils/nativeShell";
 
 type TabId =
@@ -314,6 +315,16 @@ export default function SettingsModal() {
     setMobileTab(null);
     close();
   };
+
+  useEffect(() => {
+    if (!phone || mobileTab === null) return;
+    // on a phone, back returns to the settings list before closing settings
+    return registerBackHandler(() => {
+      setSearchQuery("");
+      setMobileTab(null);
+      return true;
+    });
+  }, [phone, mobileTab]);
 
   // the easter egg: five quick clicks on the overlay tab reveal the pixel mascot's switch
   const overlayClicks = useRef({ count: 0, at: 0 });

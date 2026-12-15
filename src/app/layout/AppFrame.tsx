@@ -22,6 +22,7 @@ import { cn } from "@/shared/lib";
 import WindowControlsNotch from "@/features/navigation/ui/WindowControlsNotch";
 import RightDrawer from "@/features/navigation/ui/RightDrawer";
 import { FullscreenRouteContext } from "@/features/navigation/fullscreenRouteContext";
+import { registerBackHandler } from "@/shared/lib/backStack";
 import DynamicBlurBackground from "@/features/navigation/ui/DynamicBlurBackground";
 import { useGlobalShortcuts } from "@/features/navigation/hooks/useGlobalShortcuts";
 import { useDisableButtonFocus } from "@/features/navigation/hooks/useDisableButtonFocus";
@@ -241,6 +242,22 @@ export default function AppFrame({ children }: AppFrameProps) {
       closeSearch();
     }
   }, [isFullscreenPlayer, closeSearch]);
+
+  useEffect(() => {
+    if (!isFullscreenPlayer) return;
+    return registerBackHandler(() => {
+      handleCloseFullscreen();
+      return true;
+    });
+  }, [isFullscreenPlayer, handleCloseFullscreen]);
+
+  useEffect(() => {
+    if (!queuePopupOpen) return;
+    return registerBackHandler(() => {
+      setQueuePopupOpen(false);
+      return true;
+    });
+  }, [queuePopupOpen]);
 
   useEffect(() => {
     const onGlobalPointerDown = (event: MouseEvent) => {

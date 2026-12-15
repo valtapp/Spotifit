@@ -58,6 +58,7 @@ import { linerDb } from "@/shared/storage";
 import { debouncedStorage } from "@/shared/utils/storage";
 import type { Track } from "@/shared/types";
 import { isLocalTrackId } from "@/shared/media/local";
+import { isEndOfTrackTimerArmed, stopForSleep } from "../lib/sleepStop";
 
 export { usePlayerStore, type PlayerStatus, type RepeatMode, type PlayerState };
 
@@ -557,6 +558,14 @@ class PlayerEngine {
 
   public async skipNext(isAutoEnd: boolean = false): Promise<void> {
     const store = usePlayerStore.getState();
+    // the "end of track" sleep timer stops here, before any next track starts
+    if (
+      isAutoEnd &&
+      isEndOfTrackTimerArmed(store.currentTrack?.id ?? null)
+    ) {
+      stopForSleep(() => this.pause());
+      return;
+    }
     const nextIndex = this.computeNextIndex(isAutoEnd);
 
     if (

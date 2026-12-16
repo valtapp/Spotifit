@@ -26,7 +26,7 @@ export const LOCAL_GUEST_USER: AuthUser = {
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
-interface StoredPlaylist {
+export interface LocalPlaylist {
   id: string;
   name: string;
   description: string | null;
@@ -37,6 +37,16 @@ interface StoredPlaylist {
   revision: number;
   trackIds: string[];
 }
+
+export interface LocalLibrarySnapshot {
+  likes: { trackId: string; likedAt: string }[];
+  playlists: LocalPlaylist[];
+  trackCache: Record<string, unknown>;
+  likeTombstones: Record<string, string>;
+  playlistTombstones: Record<string, string>;
+}
+
+export const LOCAL_LIBRARY_CHANGED_EVENT = "spotifit-local-library-changed";
 
 interface StoredHistoryItem {
   id: string;
@@ -50,10 +60,21 @@ interface LocalDb {
   savedArtists: string[];
   savedAlbums: string[];
   savedPlaylists: string[];
-  playlists: StoredPlaylist[];
+  playlists: LocalPlaylist[];
   history: StoredHistoryItem[];
   hidden: { kind: string; id: string; hiddenAt: string }[];
   trackCache: Record<string, unknown>;
+  likeTombstones: Record<string, string>;
+  playlistTombstones: Record<string, string>;
+}
+
+function stringMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "string") result[key] = entry;
+  }
+  return result;
 }
 
 function emptyDb(): LocalDb {
@@ -66,6 +87,8 @@ function emptyDb(): LocalDb {
     history: [],
     hidden: [],
     trackCache: {},
+    likeTombstones: {},
+    playlistTombstones: {},
   };
 }
 
@@ -96,14 +119,31 @@ function loadDb(): LocalDb {
         parsed.trackCache && typeof parsed.trackCache === "object"
           ? parsed.trackCache
           : {},
+      likeTombstones: stringMap(parsed.likeTombstones),
+      playlistTombstones: stringMap(parsed.playlistTombstones),
     };
   } catch {
     return emptyDb();
   }
 }
 
-function saveDb(db: LocalDb): void {
+function librarySignature(db: Partial<LocalDb>): string {
+  return JSON.stringify([
+    db.likes ?? [],
+    db.playlists ?? [],
+    db.likeTombstones ?? {},
+    db.playlistTombstones ?? {},
+  ]);
+}
+
+function emitLibraryChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(LOCAL_LIBRARY_CHANGED_EVENT));
+}
+
+function saveDb(db: LocalDb, silent = false): void {
   try {
+    const previousRaw = silent ? null : localStorage.getItem(DB_KEY);
     // Cap trackCache to 300 entries to keep localStorage fast
     const keys = Object.keys(db.trackCache);
     if (keys.length > 300) {
@@ -112,7 +152,48 @@ function saveDb(db: LocalDb): void {
       }
     }
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    if (!silent) {
+      const before = previousRaw
+        ? (JSON.parse(previousRaw) as Partial<LocalDb>)
+        : emptyDb();
+      if (librarySignature(before) !== librarySignature(db))
+        emitLibraryChanged();
+    }
   } catch {}
+}
+
+export function readLocalLibrary(): LocalLibrarySnapshot {
+  const db = loadDb();
+  return {
+    likes: db.likes.map((entry) => ({ ...entry })),
+    playlists: db.playlists.map((playlist) => ({
+      ...playlist,
+      trackIds: [...playlist.trackIds],
+    })),
+    trackCache: { ...db.trackCache },
+    likeTombstones: { ...db.likeTombstones },
+    playlistTombstones: { ...db.playlistTombstones },
+  };
+}
+
+export function writeLocalLibrary(snapshot: LocalLibrarySnapshot): void {
+  const db = loadDb();
+  db.likes = snapshot.likes.map((entry) => ({ ...entry }));
+  db.playlists = snapshot.playlists.map((playlist) => ({
+    ...playlist,
+    trackIds: [...playlist.trackIds],
+  }));
+  db.trackCache = { ...db.trackCache, ...snapshot.trackCache };
+  db.likeTombstones = { ...snapshot.likeTombstones };
+  db.playlistTombstones = { ...snapshot.playlistTombstones };
+  saveDb(db, true);
+}
+
+export function subscribeLocalLibraryChanges(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const handler = () => listener();
+  window.addEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handler);
+  return () => window.removeEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handler);
 }
 
 function parseJsonBody(body: RequestInput["body"]): Record<string, unknown> {
@@ -154,7 +235,7 @@ async function resolveTrack(
   };
 }
 
-function toPlaylistSummary(p: StoredPlaylist) {
+function toPlaylistSummary(p: LocalPlaylist) {
   return {
     id: p.id,
     ownerId: LOCAL_GUEST_USER.id,
@@ -342,16 +423,24 @@ export async function handleLocalGuestRequest(
   if (likeMatch) {
     const trackId = decodeURIComponent(likeMatch[1]);
     if (method === "PUT") {
+      const hadTombstone = trackId in db.likeTombstones;
+      if (hadTombstone) delete db.likeTombstones[trackId];
       if (!db.likes.some((l) => l.trackId === trackId)) {
         db.likes.unshift({ trackId, likedAt: new Date().toISOString() });
         saveDb(db);
         void resolveTrack(db, trackId);
+      } else if (hadTombstone) {
+        saveDb(db);
       }
       return { ok: true };
     }
     if (method === "DELETE") {
+      const hadLike = db.likes.some((l) => l.trackId === trackId);
       db.likes = db.likes.filter((l) => l.trackId !== trackId);
-      saveDb(db);
+      if (hadLike) {
+        db.likeTombstones[trackId] = new Date().toISOString();
+        saveDb(db);
+      }
       return { ok: true };
     }
   }
@@ -414,7 +503,7 @@ export async function handleLocalGuestRequest(
     method === "POST"
   ) {
     const now = new Date().toISOString();
-    const pl: StoredPlaylist = {
+    const pl: LocalPlaylist = {
       id: `local_pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name: String(body.title || body.name || "Ma playlist"),
       description: body.description ? String(body.description) : null,
@@ -497,7 +586,7 @@ export async function handleLocalGuestRequest(
     if (!source)
       throw new ApiError(404, "Playlist was not found.", "PLAYLIST_NOT_FOUND");
     const now = new Date().toISOString();
-    const copy: StoredPlaylist = {
+    const copy: LocalPlaylist = {
       ...source,
       id: `local_pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name: `${source.name} (copie)`,
@@ -593,8 +682,11 @@ export async function handleLocalGuestRequest(
       return toPlaylistSummary(pl);
     }
     if (method === "DELETE") {
-      db.playlists = db.playlists.filter((p) => p.id !== plId);
-      saveDb(db);
+      if (pl) {
+        db.playlists = db.playlists.filter((p) => p.id !== plId);
+        db.playlistTombstones[plId] = new Date().toISOString();
+        saveDb(db);
+      }
       return { ok: true };
     }
   }

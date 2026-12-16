@@ -50,6 +50,20 @@ What is sent, and when:
 Playlist imports from Spotify, Apple Music, Deezer, SoundCloud and YouTube run on your
 device. The server receives only the finished playlist.
 
+## Google account sync (Supabase)
+
+Spotifit keeps your profile, settings, liked tracks and playlists in the shared Supabase
+project (`fjhkgsmxvecnxoocdnbk.supabase.co`) of your Google account. Your access token
+and the project access rules protect each row.
+
+- **Liked tracks**: track id, like date, removal date and the last known track snapshot
+  (title, artists, cover, duration).
+- **Playlists**: title, description, visibility, cover URL, track ids, their order and
+  the last known track snapshots.
+
+The app reads and writes this row when you sign in, when the library changes, when the
+window gets focus again and every 30 seconds while you are signed in.
+
 ## YouTube and Google
 
 The app talks to YouTube Music the way its web and TV clients do, from your own IP:

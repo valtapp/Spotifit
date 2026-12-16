@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   useAccountBootstrap,
+  useLibrarySync,
   useAccountStore,
   useAuthStore,
   GoogleSignInGate,
@@ -18,6 +19,7 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
   const initialize = useAuthStore((state) => state.initialize);
   const { isEdgeToEdge } = useWindowState();
   useAccountBootstrap();
+  useLibrarySync();
   const accountHydrated = useAccountStore((state) => state.hydrated);
   const accountUser = useAccountStore((state) => state.user);
 

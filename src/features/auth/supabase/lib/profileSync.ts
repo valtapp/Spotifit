@@ -12,7 +12,7 @@ const SETTING_KEYS = [
   "liner_wave_prefs_v2",
 ];
 
-function localSettings(): Record<string, unknown> {
+export function localSettings(): Record<string, unknown> {
   const settings: Record<string, unknown> = {};
   for (const key of SETTING_KEYS) {
     try {

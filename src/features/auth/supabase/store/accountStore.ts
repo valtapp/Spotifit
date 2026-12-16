@@ -5,16 +5,13 @@ import {
   type AccountSession,
   type AccountUser,
 } from "../lib/config";
-import {
-  authorizeUrl,
-  authRedirectUrl,
-  openInBrowser,
-} from "../lib/browser";
+import { authorizeUrl, authRedirectUrl, openInBrowser } from "../lib/browser";
 import { createChallenge, createState, createVerifier } from "../lib/pkce";
 import { callbackCode, callbackError } from "../lib/callback";
 import { supabaseFetch } from "../lib/rest";
 import { readSession, userFromSession, writeSession } from "../lib/session";
 import { syncAccount } from "../lib/profileSync";
+import { syncLibrary } from "../lib/librarySync";
 
 export type AccountStatus = "idle" | "opening" | "signed-in" | "error";
 
@@ -73,6 +70,24 @@ function clearPending(): void {
   } catch {
     return;
   }
+}
+
+function syncSessionData(
+  session: AccountSession,
+  onExpired: (reason: string) => void,
+): void {
+  void (async () => {
+    for (const task of [syncAccount, syncLibrary]) {
+      try {
+        await task(session);
+      } catch (err) {
+        if (isExpiredSession(err)) {
+          onExpired(errorText(err));
+          return;
+        }
+      }
+    }
+  })();
 }
 
 async function exchange(
@@ -141,6 +156,7 @@ export const useAccountStore = create<State>((set, get) => ({
       set({ status: "signed-in", user: userFromSession(stored) });
       if (stored.expires_at - 60 > Date.now() / 1000) {
         set({ hydrated: true });
+        syncSessionData(stored, get().expire);
         return;
       }
       try {
@@ -151,6 +167,7 @@ export const useAccountStore = create<State>((set, get) => ({
           user: userFromSession(next),
           hydrated: true,
         });
+        syncSessionData(next, get().expire);
       } catch (err) {
         if (isExpiredSession(err)) {
           writeSession(null);
@@ -169,6 +186,7 @@ export const useAccountStore = create<State>((set, get) => ({
           hydrated: true,
           error: null,
         });
+        syncSessionData(stored, get().expire);
       }
     })().finally(() => {
       initializePromise = null;
@@ -219,9 +237,7 @@ export const useAccountStore = create<State>((set, get) => ({
         user: userFromSession(session),
         error: null,
       });
-      void syncAccount(session).catch((err) => {
-        if (isExpiredSession(err)) get().expire(errorText(err));
-      });
+      syncSessionData(session, get().expire);
     } catch (err) {
       clearPending();
       set({ status: "error", error: errorText(err) });

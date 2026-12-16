@@ -15,5 +15,6 @@ export {
   GoogleSignInGate,
   onAuthCallback,
   useAccountBootstrap,
+  useLibrarySync,
   useAccountStore,
 } from "./supabase";

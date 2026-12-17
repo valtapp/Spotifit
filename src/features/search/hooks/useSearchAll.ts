@@ -126,7 +126,7 @@ export function useSearchAll(
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
   const trimmed = query.trim();
-  const shouldRunSearch = options.enabled && trimmed.length >= 2;
+  const shouldRunSearch = options.enabled && trimmed.length >= 1;
 
   const runRequest = useCallback(async (requestId: number, q: string) => {
     setLoading(true);
@@ -164,7 +164,7 @@ export function useSearchAll(
   }, []);
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       latestRequestIdRef.current += 1;
       setItems([]);
       setHasLoaded(false);
@@ -191,7 +191,7 @@ export function useSearchAll(
         return;
       }
       void runRequest(requestId, trimmed);
-    }, options.debounceMs ?? 320);
+    }, options.debounceMs ?? 120);
 
     return () => {
       clearTimeout(timer);

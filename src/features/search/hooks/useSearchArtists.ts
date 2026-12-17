@@ -20,7 +20,7 @@ export function useSearchArtists(
   query: string,
   options: UseSearchArtistsOptions = {},
 ): UseSearchArtistsResult {
-  const { enabled = true, debounceMs = 250 } = options;
+  const { enabled = true, debounceMs = 120 } = options;
   const [artists, setArtists] = useState<ApiArtist[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -30,7 +30,7 @@ export function useSearchArtists(
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
   const trimmed = query.trim();
-  const shouldRunSearch = enabled && trimmed.length >= 2;
+  const shouldRunSearch = enabled && trimmed.length >= 1;
 
   const runRequest = useCallback(async (requestId: number, q: string) => {
     setLoading(true);
@@ -56,7 +56,7 @@ export function useSearchArtists(
   }, []);
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       latestRequestIdRef.current += 1;
       setArtists([]);
       setHasLoaded(false);

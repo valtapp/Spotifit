@@ -19,7 +19,7 @@ export function useSearchProfiles(
   query: string,
   options: UseSearchProfilesOptions = {},
 ): UseSearchProfilesResult {
-  const { enabled = true, limit = 20, debounceMs = 250 } = options;
+  const { enabled = true, limit = 20, debounceMs = 120 } = options;
   const [profiles, setProfiles] = useState<PublicProfileSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -28,7 +28,7 @@ export function useSearchProfiles(
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
   const trimmed = query.trim();
-  const shouldRunSearch = enabled && trimmed.length >= 2;
+  const shouldRunSearch = enabled && trimmed.length >= 1;
 
   const runRequest = useCallback(
     async (requestId: number, q: string) => {
@@ -53,7 +53,7 @@ export function useSearchProfiles(
   );
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       latestRequestIdRef.current += 1;
       setProfiles([]);
       setHasLoaded(false);

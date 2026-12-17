@@ -16,5 +16,6 @@ export {
   onAuthCallback,
   useAccountBootstrap,
   useLibrarySync,
+  useHistorySync,
   useAccountStore,
 } from "./supabase";

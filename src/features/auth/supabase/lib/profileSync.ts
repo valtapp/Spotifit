@@ -38,13 +38,26 @@ export async function syncAccount(session: AccountSession): Promise<void> {
       avatar_url: user.avatarUrl,
     }),
   });
+  let existingSettings: Record<string, unknown> = {};
+  try {
+    const rows = await supabaseFetch<Record<string, unknown>[]>(
+      `/rest/v1/user_data?user_id=eq.${encodeURIComponent(user.id)}&select=settings`,
+      { token: session.access_token },
+    );
+    const current = Array.isArray(rows) ? rows[0]?.settings : undefined;
+    if (current && typeof current === "object" && !Array.isArray(current)) {
+      existingSettings = current as Record<string, unknown>;
+    }
+  } catch {
+    existingSettings = {};
+  }
   await supabaseFetch("/rest/v1/user_data?on_conflict=user_id", {
     method: "POST",
     token: session.access_token,
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({
       user_id: user.id,
-      settings: localSettings(),
+      settings: { ...existingSettings, ...localSettings() },
       updated_at: new Date().toISOString(),
     }),
   });

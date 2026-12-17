@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   useAccountBootstrap,
   useLibrarySync,
+  useHistorySync,
   useAccountStore,
   useAuthStore,
   GoogleSignInGate,
@@ -20,6 +21,7 @@ export function AuthLock({ children }: { children: React.ReactNode }) {
   const { isEdgeToEdge } = useWindowState();
   useAccountBootstrap();
   useLibrarySync();
+  useHistorySync();
   const accountHydrated = useAccountStore((state) => state.hydrated);
   const accountUser = useAccountStore((state) => state.user);
 

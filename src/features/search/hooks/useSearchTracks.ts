@@ -22,7 +22,7 @@ export function useSearchTracks(
   query: string,
   options: UseSearchTracksOptions = {},
 ): UseSearchTracksResult {
-  const { enabled = true, debounceMs = 250 } = options;
+  const { enabled = true, debounceMs = 120 } = options;
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -32,7 +32,7 @@ export function useSearchTracks(
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
   const trimmed = query.trim();
-  const shouldRunSearch = enabled && trimmed.length >= 2;
+  const shouldRunSearch = enabled && trimmed.length >= 1;
 
   const runRequest = useCallback(async (requestId: number, q: string) => {
     setLoading(true);
@@ -62,7 +62,7 @@ export function useSearchTracks(
   }, []);
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       latestRequestIdRef.current += 1;
       setTracks([]);
       setHasLoaded(false);

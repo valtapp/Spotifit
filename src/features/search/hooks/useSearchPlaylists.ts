@@ -43,7 +43,7 @@ export function useSearchPlaylists(
   query: string,
   options: UseSearchPlaylistsOptions = {},
 ): UseSearchPlaylistsResult {
-  const { enabled = true, debounceMs = 250 } = options;
+  const { enabled = true, debounceMs = 120 } = options;
   const [playlists, setPlaylists] = useState<MixedPlaylistSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -53,7 +53,7 @@ export function useSearchPlaylists(
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
   const trimmed = query.trim();
-  const shouldRunSearch = enabled && trimmed.length >= 2;
+  const shouldRunSearch = enabled && trimmed.length >= 1;
 
   const runRequest = useCallback(async (requestId: number, q: string) => {
     setLoading(true);
@@ -96,7 +96,7 @@ export function useSearchPlaylists(
   }, []);
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       latestRequestIdRef.current += 1;
       setPlaylists([]);
       setHasLoaded(false);

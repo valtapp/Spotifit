@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import PopularTracksSection from "@/features/home/ui/PopularTracksSection";
 import DailyMixesSection from "@/features/home/ui/DailyMixesSection";
 import MyWaveHero, { MyWaveBackdrop } from "@/features/home/ui/MyWaveHero";
@@ -6,8 +7,19 @@ import HomePageSkeleton, { MixesSectionSkeleton } from "./HomePageSkeleton";
 import { usePopularTracksAllTime } from "@/features/home/hooks/usePopularTracks";
 import { useListeningNow } from "@/features/home/hooks/useListeningNow";
 import ListeningNowSection from "@/features/home/ui/ListeningNowSection";
-import { useRecentlyPlayed } from "@/features/home/hooks/useRecentlyPlayed";
 import { useDailyMixes } from "@/features/home/hooks/useDailyMixes";
+import {
+  useForYouTracks,
+  useResumeCollections,
+  ResumeSection,
+  type ResumeCollectionItem,
+} from "@/features/home";
+import {
+  collectionPath,
+  collectionPreviewState,
+  prefetchCollection,
+  resumeCollection,
+} from "@/features/collection";
 import {
   useMostSaved,
   usePopularAlbums,
@@ -15,7 +27,7 @@ import {
 import { useTranslation } from "@/languages";
 import Button from "@/shared/ui/Button";
 import { useHomeBackdrop } from "@/features/home/hooks/useHomeBackdrop";
-import { probeHomeFeed, probeLines } from "@/features/home/lib/feedProbe";
+import { probeHomeFeed, probeLines } from "@/features/home";
 
 export default function HomePage() {
   const [attempt, setAttempt] = useState(0);
@@ -25,7 +37,33 @@ export default function HomePage() {
 const PROBE_PRESS_MS = 600;
 
 function HomeFeed({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const forYouTitle = locale.startsWith("fr") ? "Pour toi" : "For you";
+  const navigate = useNavigate();
+  const openResume = useCallback(
+    (item: ResumeCollectionItem) => {
+      if (item.type === "playlist" && item.isOwn) {
+        navigate(`/library/playlist?id=${encodeURIComponent(item.id)}`);
+        return;
+      }
+      navigate(collectionPath(item.type, item.id), {
+        state: collectionPreviewState({
+          coverUrl: item.coverUrl,
+          title: item.title || "Playlist",
+          subtitle: item.subtitle,
+        }),
+      });
+    },
+    [navigate],
+  );
+  const playResume = useCallback((item: ResumeCollectionItem) => {
+    void resumeCollection(item.type, item.id, item.trackId);
+  }, []);
+  const prefetchResume = useCallback((item: ResumeCollectionItem) => {
+    if (item.type !== "playlist" || !item.isOwn) {
+      prefetchCollection(item.type, item.id);
+    }
+  }, []);
   // long press on the failure card shows what each feed query really answered
   const [probe, setProbe] = useState<string[] | null>(null);
   const probeTimer = useRef<number | null>(null);
@@ -46,8 +84,8 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const { tracks: listeningNow, isLoading: tracksLoading } = useListeningNow();
   const { data: popularTracksAllTime, isLoading: allTimeLoading } =
     usePopularTracksAllTime(20);
-  const { data: recentlyPlayed, isLoading: recentLoading } =
-    useRecentlyPlayed(20);
+  const { tracks: forYouTracks, isLoading: forYouLoading } = useForYouTracks();
+  const { items: resumeItems } = useResumeCollections();
   const { items: popularAlbums, isLoading: albumsLoading } = usePopularAlbums();
   const { items: mostSaved, isLoading: savedLoading } = useMostSaved();
   const { data: dailyMixes, isLoading: mixesLoading } = useDailyMixes();
@@ -58,7 +96,7 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const isDataLoading =
     tracksLoading ||
     allTimeLoading ||
-    recentLoading ||
+    forYouLoading ||
     albumsLoading ||
     savedLoading;
 
@@ -68,7 +106,8 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     !hasMixes &&
     popularAlbums.length === 0 &&
     listeningNow.length === 0 &&
-    !recentlyPlayed?.length &&
+    forYouTracks.length === 0 &&
+    resumeItems.length === 0 &&
     !popularTracksAllTime?.length &&
     mostSaved.length === 0;
   const [skeletonExited, setSkeletonExited] = useState(() => !isDataLoading);
@@ -132,11 +171,47 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
               )
             )}
 
+            {resumeItems.length > 0 && (
+              <div style={{ animation: "page-enter 200ms ease-out" }}>
+                <ResumeSection
+                  items={resumeItems}
+                  headingMarginTop={hasMixesSlot ? "mt-[22px]" : "mt-[14px]"}
+                  onOpen={openResume}
+                  onPlay={playResume}
+                  onPrefetch={prefetchResume}
+                />
+              </div>
+            )}
+
+            {forYouTracks.length > 0 && (
+              <div style={{ animation: "page-enter 200ms ease-out" }}>
+                <PopularTracksSection
+                  title={forYouTitle}
+                  items={forYouTracks.map((track) => ({
+                    type: "track" as const,
+                    item: track,
+                    playCount: 0,
+                  }))}
+                  headingMarginTop={
+                    hasMixesSlot || resumeItems.length > 0
+                      ? "mt-[22px]"
+                      : "mt-[14px]"
+                  }
+                />
+              </div>
+            )}
+
             {popularAlbums.length > 0 && (
               <PopularTracksSection
                 title={t("home.popularAlbums")}
                 items={popularAlbums}
-                headingMarginTop={hasMixesSlot ? "mt-[22px]" : "mt-[14px]"}
+                headingMarginTop={
+                  hasMixesSlot ||
+                  resumeItems.length > 0 ||
+                  forYouTracks.length > 0
+                    ? "mt-[22px]"
+                    : "mt-[14px]"
+                }
               />
             )}
 
@@ -145,18 +220,13 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
                 title={t("home.whatEveryonesOn")}
                 tracks={listeningNow}
                 headingMarginTop={
-                  hasMixesSlot || popularAlbums.length > 0
+                  hasMixesSlot ||
+                  resumeItems.length > 0 ||
+                  forYouTracks.length > 0 ||
+                  popularAlbums.length > 0
                     ? "mt-[22px]"
                     : "mt-[14px]"
                 }
-              />
-            )}
-
-            {recentlyPlayed && recentlyPlayed.length > 0 && (
-              <PopularTracksSection
-                title={t("home.jumpBackIn")}
-                items={recentlyPlayed}
-                headingMarginTop="mt-[22px]"
               />
             )}
 

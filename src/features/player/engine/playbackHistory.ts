@@ -8,6 +8,7 @@ import { radioPlayContext } from "@/shared/api/radioOrigin";
 import { isLocalTrackId } from "@/shared/media/local";
 import type { Track } from "@/shared/types";
 import { log } from "@/shared/utils/logger";
+import { recordListeningEntry } from "@/shared/history/localListeningHistory";
 import { parsePlaybackContext } from "./playbackContext";
 
 const MAX_EVENT_DURATION_MS = 86_400_000;
@@ -138,6 +139,11 @@ export class PlaybackHistoryRecorder {
       !isLocalTrackId(this.activeTrackId) &&
       !unknownTrackIds.has(this.activeTrackId)
     ) {
+      recordListeningEntry({
+        trackId: this.activeTrackId,
+        context: this.context,
+        track: this.activeTrack,
+      });
       reported = this.sendEvent({
         playbackSessionId: this.playbackSessionId,
         listeningSessionId: this.getOrCreateListeningSession(),

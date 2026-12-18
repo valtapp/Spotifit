@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   useSearchTracks,
   useSearchAll,
@@ -8,6 +8,7 @@ import {
   useSearchProfiles,
 } from "@/features/search/hooks";
 import { mediaUrl, toClientTrack, toMaxQualityAvatarUrl } from "@/shared/api";
+import { useSearchHistoryStore } from "@/features/search";
 
 export type SearchFilterKey =
   "all" | "tracks" | "artists" | "albums" | "playlists" | "users";
@@ -23,6 +24,21 @@ export const SEARCH_FILTER_KEYS: SearchFilterKey[] = [
 
 export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   const [activeFilter, setActiveFilter] = useState<SearchFilterKey>("all");
+  const addHistoryItem = useSearchHistoryStore((state) => state.addItem);
+  // keep recent searches without waiting for Enter: save once typing pauses
+  useEffect(() => {
+    if (!searchOpen) return;
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) return;
+    const timer = setTimeout(() => {
+      addHistoryItem({
+        id: `query:${trimmed.toLowerCase()}`,
+        type: "query",
+        title: trimmed,
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [searchQuery, searchOpen, addHistoryItem]);
   const isAllSearchFilter = activeFilter === "all";
   const isTrackSearchFilter = activeFilter === "tracks";
   const isArtistSearchFilter = activeFilter === "artists";
@@ -39,7 +55,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchAll(searchQuery, {
     enabled: searchOpen && isAllSearchFilter,
     limit: 20,
-    debounceMs: 320,
+    debounceMs: 120,
   });
 
   const {
@@ -50,7 +66,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchTracks(searchQuery, {
     enabled: searchOpen && isTrackSearchFilter,
     limit: 20,
-    debounceMs: 320,
+    debounceMs: 120,
   });
 
   const {
@@ -61,7 +77,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchArtists(searchQuery, {
     enabled: searchOpen && isArtistSearchFilter,
     limit: 20,
-    debounceMs: 320,
+    debounceMs: 120,
   });
 
   const {
@@ -72,7 +88,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchAlbums(searchQuery, {
     enabled: searchOpen && isAlbumSearchFilter,
     limit: 20,
-    debounceMs: 320,
+    debounceMs: 120,
   });
 
   const {
@@ -83,7 +99,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchPlaylists(searchQuery, {
     enabled: searchOpen && isPlaylistSearchFilter,
     limit: 20,
-    debounceMs: 320,
+    debounceMs: 120,
   });
 
   const {
@@ -94,7 +110,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
   } = useSearchProfiles(searchQuery, {
     enabled: searchOpen && isUserSearchFilter,
     limit: 20,
-    debounceMs: 250,
+    debounceMs: 120,
   });
 
   const searchResults = useMemo(() => {
@@ -254,7 +270,7 @@ export function useGlobalSearch(searchQuery: string, searchOpen: boolean) {
             : profileHasLoaded;
 
   const isSearchEmpty =
-    searchQuery.trim().length >= 2 &&
+    searchQuery.trim().length >= 1 &&
     !searchLoading &&
     searchHasLoaded &&
     searchResults.length === 0;

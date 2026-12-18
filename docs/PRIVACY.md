@@ -44,7 +44,7 @@ What is sent, and when:
 | **Play events**: track id and snapshot, how long you listened, whether you finished or skipped, loops, backward seeks, where you played it from (playlist id, album, radio), random play and listening session ids | After 3 seconds of listening, on every track change and when the app closes |
 | **Lyrics lookups**: track id, title, first artist, duration                                                                                                                                                        | When a track starts, and for the next track in the queue                    |
 | **Heartbeat**: username, display name, app version, OS family. **No email.**                                                                                                                                       | Every 60 seconds (the server may set 15 to 300) while signed in             |
-| Search query, catalog id or radio seed with your last 20 queue ids                                                                                                                                                 | Only when the same request to YouTube failed                                |
+| Search query, catalog id or radio seed with your last 20 queue ids                                                                                                                                                 | Only when the same request to YouTube failed                               |
 | YouTube video id                                                                                                                                                                                                   | Asking the server for a cached copy of a track, when signed in              |
 
 Playlist imports from Spotify, Apple Music, Deezer, SoundCloud and YouTube run on your
@@ -60,6 +60,9 @@ and the project access rules protect each row.
   (title, artists, cover, duration).
 - **Playlists**: title, description, visibility, cover URL, track ids, their order and
   the last known track snapshots.
+- **Listening history**: the last 100 tracks you played, with the play date, the album or
+  playlist they came from and the last known track snapshot. The home screen uses it for
+  the "For you" and "Pick up" rows.
 
 The app reads and writes this row when you sign in, when the library changes, when the
 window gets focus again and every 30 seconds while you are signed in.

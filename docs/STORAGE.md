@@ -62,6 +62,8 @@ Settings and small state, as zustand `persist` stores or plain keys.
 | `spotifit_local_db_v1`                                                | Local work copy of likes, playlists, history and track snapshots                                         |
 | `spotifit_local_library_v1:<userId>`                                  | Per-account copy of likes, playlists and removal dates used to merge with Supabase                       |
 | `spotifit_local_library_owner_v1`                                     | Google account id that owns the active local library copy                                                |
+| `spotifit_listening_history_v1:<userId>`                              | Per-account copy of the listening history used to merge with Supabase                                    |
+| `spotifit_listening_history_owner_v1`                                 | Google account id that owns the active local listening history copy                                      |
 
 `liner_auth_session` and `liner_youtube_tv_session` are legacy keys. They are moved
 into the encrypted files above on first launch and then removed.
